@@ -117,7 +117,8 @@ namespace
 		}
 		projectDataBase *data_base = project->dataBase();
 		const auto saved = data_base->linkedSymbols(element->uuid());
-		if (saved.isEmpty() || !data_base->unbuiltSymbols().contains(saved.first())) {
+		if (saved.isEmpty()
+			|| !data_base->unbuiltSymbols().contains(saved.first())) {
 			return own;
 		}
 		return data_base->elementLabel(saved.first());

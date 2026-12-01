@@ -309,9 +309,26 @@ void tst_stripwires::aCoilOnAFolioNotBuiltStillNamesIt()
 	QString xml = QString::fromUtf8(source.readAll());
 		//Both opening tags are found before either is changed: the link
 		//written into the first names the second
+		//The opening tag of the <element> with that uuid, not of a
+		//<link_uuid> naming it; one which already has links is refused
 	const auto endOfTag = [&xml](const QString &element) {
-		const int at = xml.indexOf(QStringLiteral("uuid=\"{") + element);
-		return at < 0 ? -1 : xml.indexOf(QLatin1Char('>'), at) + 1;
+		const QString key = QStringLiteral("uuid=\"{") + element;
+		for (int at = xml.indexOf(key) ; at >= 0 ; at = xml.indexOf(key, at + 1))
+		{
+			const int open = xml.lastIndexOf(QLatin1Char('<'), at);
+			const int close = xml.indexOf(QLatin1Char('>'), at);
+			if (close < 0
+				|| !QStringView(xml).mid(open).startsWith(u"<element ")) {
+				continue;
+			}
+			if (xml.at(close - 1) == QLatin1Char('/')
+				|| QStringView(xml).mid(close + 1).trimmed()
+					.startsWith(u"<links_uuids")) {
+				return -1;
+			}
+			return close + 1;
+		}
+		return -1;
 	};
 	const int contact_at = endOfTag(QStringLiteral("6b7684d2"));
 	const int coil_at = endOfTag(QStringLiteral("770e931a"));
@@ -378,7 +395,11 @@ void tst_stripwires::aCoilOnAFolioNotBuiltStillNamesIt()
 	const auto wired = terminal_element->realTerminal();
 	QVERIFY(wired);
 	QVERIFY(wired->hasWire());
-	QVERIFY(firstWire(wired).first.startsWith(coil_label));
+	const QString contact_terminal = contact->terminals().first()->name();
+	const QString expected = contact_terminal.isEmpty()
+		? coil_label
+		: coil_label + QLatin1Char(':') + contact_terminal;
+	QCOMPARE(firstWire(wired).first, expected);
 		//Read, not built
 	QVERIFY(!coil_folio->isLoaded());
 }
