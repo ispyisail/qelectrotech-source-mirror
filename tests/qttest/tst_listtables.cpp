@@ -379,7 +379,7 @@ private slots:
 		//IEC 61082-1 11.2 (#1971): the pin table of one device, a row per
 		//terminal and wire, in the order of the terminals; the far end
 		//whichever side of the wire the device is on; a terminal with no
-		//wire still a row. It follows a label and survives save and open
+		//wire has no row. It follows a label and survives save and open
 	void pinTableListsOneDevicesTerminals()
 	{
 		QTemporaryDir dir;
