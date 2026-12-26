@@ -1936,8 +1936,11 @@ void Conductor::restoreSavedRoute(const SavedRoute &route)
 	const bool automatic = !modified_path
 			|| (!keepsRoute() && conductor_profiles[currentPathType()].isNull());
 	if (automatic && useRoutedPath(terminal1 -> dockConductor(), terminal1 -> orientation(),
-								   terminal2 -> dockConductor(), terminal2 -> orientation()))
+								   terminal2 -> dockConductor(), terminal2 -> orientation())) {
 		storePath();
+			//Its texts were placed by the path drawn until now
+		calculateTextItemPosition();
+	}
 }
 
 /**

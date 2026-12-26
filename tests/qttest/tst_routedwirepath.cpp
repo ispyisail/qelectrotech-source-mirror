@@ -26,6 +26,7 @@
 #include "diagramview.h"
 #include "factory/elementfactory.h"
 #include "qetgraphicsitem/conductor.h"
+#include "qetgraphicsitem/conductortextitem.h"
 #include "qetgraphicsitem/element.h"
 #include "qetgraphicsitem/terminal.h"
 #include "qetproject.h"
@@ -609,11 +610,15 @@ class tst_routedwirepath : public QObject
 		moveBy(d.second, QPointF(400, 0));
 		QCOMPARE(d.read->pathPoints(), d.saved);
 
+			//Its number stands by the path drawn, so it comes back too
+		const QPointF number = d.read->textItem()->pos();
 		diagram->undoStack().push(new ResetConductorCommand(
 			{{d.read, d.read->profiles()}}, {{d.read, d.read->savedRoute()}}));
 		QCOMPARE(d.read->pathPoints(), d.plain);
+		QVERIFY(d.read->textItem()->pos() != number);
 		diagram->undoStack().undo();
 		QCOMPARE(d.read->pathPoints(), d.saved);
+		QCOMPARE(d.read->textItem()->pos(), number);
 	}
 
 	void anEndBackGiveOrTakeRoundingDrawsTheSavedPath()
