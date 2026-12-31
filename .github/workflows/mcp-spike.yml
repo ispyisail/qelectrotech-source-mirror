@@ -1,0 +1,199 @@
+name: MCP inside QElectroTech, throwaway check
+on:
+  push:
+    branches: [test/mcp-native-spike]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          cache: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-ccache
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-translations
+            mingw-w64-ucrt-x86_64-qt6-pdf
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-pkg-config
+            mingw-w64-ucrt-x86_64-kwidgetsaddons
+            mingw-w64-ucrt-x86_64-kcoreaddons
+            mingw-w64-ucrt-x86_64-extra-cmake-modules
+            mingw-w64-ucrt-x86_64-nsis
+            mingw-w64-ucrt-x86_64-angleproject
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-hidapi
+            mingw-w64-ucrt-x86_64-opencascade
+            mingw-w64-ucrt-x86_64-python
+            unzip
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: C:\Users\runneradmin\AppData\Local\ccache
+          key: ccache-windows-qt6-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-windows-qt6-${{ github.ref_name }}-
+            ccache-windows-qt6-
+
+      - name: Configure ccache
+        shell: msys2 {0}
+        run: |
+          /ucrt64/bin/ccache --set-config=max_size=500M
+          /ucrt64/bin/ccache --set-config=compression=true
+          /ucrt64/bin/ccache -z
+          echo "=== ccache config ==="
+          /ucrt64/bin/ccache -p
+
+      - name: Build with cmake
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir build && cd build
+          NPROC=$(nproc)
+          echo "Available CPUs: $NPROC"
+
+          cmake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/ucrt64 \
+            -DQt6_DIR=/ucrt64/lib/cmake/Qt6 \
+            -DQT_VERSION_MAJOR=6 \
+            -DBUILD_WITH_KF=ON \
+            -DBUILD_KF=OFF \
+            -DPACKAGE_TESTS=OFF \
+            -DCMAKE_POLICY_DEFAULT_CMP0077=NEW \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DQET_EXPORT_PROJECT_DB=ON \
+            -DQET_ENABLE_SPACEMOUSE=ON \
+            -DQET_SPACEMOUSE_BACKEND=hid \
+            -DCMAKE_C_COMPILER_LAUNCHER=/ucrt64/bin/ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=/ucrt64/bin/ccache \
+            -DSQLite3_INCLUDE_DIR=/ucrt64/include \
+            -DSQLite3_LIBRARY=/ucrt64/lib/libsqlite3.dll.a \
+            ..
+          ninja -j"$NPROC"
+
+      - name: Check
+        shell: msys2 {0}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          EXE=$(find build -maxdepth 3 -iname qelectrotech.exe | head -1)
+          PYTHONUTF8=1 python spike/check.py "$EXE" examples
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 240
+    env:
+      SCRIPTS_DIR: build-aux/macos/homebrew
+      # No Developer ID in the CI, no upload to download.qelectrotech.org
+      QET_SIGN: "0"
+      QET_NOTARIZE: "0"
+      QET_UPLOAD: "0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      CCACHE_MAXSIZE: 1G
+    steps:
+      # ----------------------------------------------------------------
+      # 1. Checkout
+      #
+      #    fetch-depth 0: the revision number of the DMG name is
+      #    git rev-list HEAD --count + 473, as for the other packagings.
+      #    lfs false: the LFS objects are not needed to build, and each
+      #    run would otherwise use LFS bandwidth (see issue #975).
+      # ----------------------------------------------------------------
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          submodules: recursive
+          lfs: false
+
+      # ----------------------------------------------------------------
+      # 2. Versions and paths from config.sh, for the cache keys
+      # ----------------------------------------------------------------
+      - name: Read build configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$SCRIPTS_DIR/config.sh"
+          if [ "$QT_FROM" != "aqt" ]; then
+            echo "::error::The CI builds with QT_FROM=aqt (universal DMG), config.sh has QT_FROM=$QT_FROM."
+            exit 1
+          fi
+          {
+            echo "QT_VERSION=$QT_VERSION"
+            echo "KF_VERSION=$KF_VERSION"
+            echo "QT_ROOT=$QT_ROOT"
+            echo "KF_PREFIX=$KF_PREFIX"
+            echo "DEPS_PREFIX=$DEPS_PREFIX"
+            echo "OCCT_PREFIX=$OCCT_PREFIX"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "LIBS_KEY=qt$QT_VERSION-kf$KF_VERSION-occt$OCCT_VERSION-sqlite$SQLITE_VERSION-hidapi$HIDAPI_VERSION-macos$OSX_MIN_TARGET-$(echo "$OSX_ARCHS" | tr ';' '-')"
+          } >> "$GITHUB_ENV"
+
+      # ----------------------------------------------------------------
+      # 3. Caches
+      #
+      #    Qt (aqtinstall), KF6, sqlite and hidapi only change with their
+      #    versions in config.sh: restored, they make 01/02 skip them and
+      #    only QET is built. ccache speeds up the universal QET build
+      #    (every file is compiled twice, once per architecture).
+      # ----------------------------------------------------------------
+      - name: Cache Qt and libraries
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ env.QT_ROOT }}
+            ${{ env.KF_PREFIX }}
+            ${{ env.DEPS_PREFIX }}
+            ${{ env.OCCT_PREFIX }}
+          key: macos-${{ env.LIBS_KEY }}-v1
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: macos-ccache-${{ env.LIBS_KEY }}-${{ github.sha }}
+          restore-keys: |
+            macos-ccache-${{ env.LIBS_KEY }}-
+
+      # ----------------------------------------------------------------
+      # 4. Build: tools and Qt, libraries and QET, DMG
+      #
+      #    QET_SOURCE_DIR: build this checkout instead of cloning QET.
+      # ----------------------------------------------------------------
+      - name: Prepare the host
+        working-directory: ${{ env.SCRIPTS_DIR }}
+        run: ./01-build-homebrew.sh
+
+      - name: Build QElectroTech
+        working-directory: ${{ env.SCRIPTS_DIR }}
+        env:
+          QET_SOURCE_DIR: ${{ github.workspace }}
+        run: ./02-build-qet.sh
+
+      - name: Check
+        run: |
+          APP=$(find / -name "[qQ][eE]lectro[tT]ech.app" -maxdepth 9 -not -path "/System/*" 2>/dev/null | head -1)
+          echo "$APP"; ls "$APP/Contents/MacOS"
+          python3 spike/check.py "$APP/Contents/MacOS/$(ls "$APP/Contents/MacOS" | grep -i qelectrotech | head -1)" examples

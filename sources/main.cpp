@@ -15,6 +15,7 @@
 	You should have received a copy of the GNU General Public License
 	along with QElectroTech.  If not, see <http://www.gnu.org/licenses/>.
 */
+#include "mcpspike.h"
 #include "cli_export.h"
 #ifdef QET_HAS_SCRIPTING
 #include "scripting/qetscripting.h"
@@ -235,6 +236,21 @@ int main(int argc, char **argv)
 		QStringList raw_args;
 		for (int i = 0; i < argc; ++i)
 			raw_args << QString::fromLocal8Bit(argv[i]);
+		if (raw_args.contains("--mcp") || raw_args.contains("--mcp-worker")) {
+			installHeadlessMessageHandler();
+#ifdef Q_OS_WIN
+			_setmode(_fileno(stdin), _O_BINARY);
+#endif
+			if (raw_args.contains("--mcp")) {
+				QCoreApplication front_app(argc, argv);
+				return McpSpike::front();
+			}
+			QApplication worker_app(argc, argv);
+			QETProject::setBackupEnabled(false);
+			ProjectLock::setHeadless(true);
+			QET::QetMessageBox::setNonInteractive(true);
+			return McpSpike::worker();
+		}
 		if (CLIExport::isExportRequest(raw_args)) {
 			installHeadlessMessageHandler();
 			QApplication export_app(argc, argv);
