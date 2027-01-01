@@ -28,11 +28,11 @@
 #include "../diagram.h"
 #include "../diagramevent/diagrameventplacepaneldevices.h"
 #include "../diagramview.h"
+#include "../duplicatelabels.h"
 #include "../projectview.h"
 #include "../qetdiagrameditor.h"
 #include "../qetgraphicsitem/element.h"
 #include "../qetgraphicsitem/qetshapeitem.h"
-#include "../qetinformation.h"
 #include "../qetproject.h"
 #include "../undocommand/changeelementinformationcommand.h"
 #include "../utils/qetsettings.h"
@@ -89,25 +89,18 @@ QDialogButtonBox *okCancel(QDialog *dialog)
 }
 
 	/// @p wanted is in the label, the plant or the location of @p device;
-	/// a * in it stands for any text. Plant and location are those of its
-	/// folio when it has none of its own
+	/// a * in it stands for any text. Without a plant or a location of its
+	/// own it has those of its structure box, else of its folio
 bool matches(Element *device, const QString &wanted)
 {
 	if (wanted.isEmpty()) return true;
-	const auto info = device->elementInformations();
-	QString plant = info.value(QETInformation::ELMT_PLANT).toString();
-	QString location = info.value(QETInformation::ELMT_LOCATION).toString();
-	if (const Diagram *folio = device->diagram()) {
-		if (plant.isEmpty()) plant = folio->border_and_titleblock.plant();
-		if (location.isEmpty()) location = folio->border_and_titleblock.locmach();
-	}
 	const QRegularExpression text(
 			wanted.contains(QLatin1Char('*'))
 				? QRegularExpression::wildcardToRegularExpression(
 						wanted, QRegularExpression::NonPathWildcardConversion)
 				: QRegularExpression::escape(wanted),
 			QRegularExpression::CaseInsensitiveOption);
-	for (const QString &s : {device->actualLabel(), plant, location})
+	for (const QString &s : {device->actualLabel(), DuplicateLabels::place(device)})
 		if (text.match(s).hasMatch()) return true;
 	return false;
 }

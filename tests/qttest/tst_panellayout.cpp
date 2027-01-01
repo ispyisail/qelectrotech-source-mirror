@@ -43,6 +43,7 @@
 #include "factory/elementfactory.h"
 #include "factory/propertieseditorfactory.h"
 #include "diagramevent/diagrameventplacepaneldevices.h"
+#include "duplicatelabels.h"
 #include "utils/qetsettings.h"
 #include "qetgraphicsitem/conductor.h"
 #include "qetgraphicsitem/element.h"
@@ -1150,6 +1151,59 @@ private slots:
 		TerminalStrip *empty_strip = project()->newTerminalStrip(QString(), QString(), QStringLiteral("X3"));
 		QVERIFY(empty_strip);
 		QVERIFY(PanelBuilder::terminalWidths(empty_strip).isEmpty());
+	}
+
+		// a device is one, however it is drawn: its picture on the layout is
+		// no duplicate, and the lamp of a lit button no device of its own
+	void oneDeviceOnce()
+	{
+		const bool previous_sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {PanelFootprint::setEnabled(previous_sync);});
+		auto *plate = surface();
+		auto *schematic = project()->addNewDiagram();
+		const auto draw = [&](const QString &label, const QString &type, const QString &part, int x) {
+			auto *e = symbol(schematic, label, QPointF(x, 20));
+			auto info = e->elementInformations();
+			info.addValue(QETInformation::ELMT_DEVICE_TYPE, type);
+			info.addValue(QETInformation::ELMT_MANUFACTURER_REF, part);
+			if (!part.isEmpty()) {
+				info.addValue(QETInformation::ELMT_WIDTH, "30");
+				info.addValue(QETInformation::ELMT_HEIGHT, "47");
+			}
+			e->setElementInformations(info);
+			return e;
+		};
+		auto *button = draw("OD1", "LIT-BUTTON", "ABC", 20);
+		draw("OD1", "LIT-BUTTON", "", 80);
+		draw("OD2", "LIT-BUTTON", "ABC", 140);    // two of one label, both with a part
+		draw("OD2", "LIT-BUTTON", "ABC", 200);
+		draw("OD3", "LIT-BUTTON", "ABC", 260);    // another type
+		draw("OD3", "LAMP", "", 320);
+		const auto named = [&](const QString &label) {
+			QList<PanelBuilder::Candidate> out;
+			for (const auto &c : PanelBuilder::candidates(m_folio))
+				if (c.label == label) out << c;
+			return out;
+		};
+		PanelFootprint::setEnabled(true);
+		QCOMPARE(named("OD1").size(), 1);
+		QCOMPARE(named("OD1").first().element, button);
+		QCOMPARE(named("OD2").size(), 2);
+		QCOMPARE(named("OD3").size(), 2);
+
+		const auto clashes = [&] {
+			QStringList out;
+			for (const auto &group : DuplicateLabels::find(project())) out << group.label;
+			return out;
+		};
+		const QStringList before = clashes();
+		QVERIFY(before.contains("OD2"));
+		for (bool sync : {true, false}) {
+			PanelFootprint::setEnabled(sync);
+			QCOMPARE(PanelBuilder::placeDevices(plate, named("OD1")), 1);
+			QCOMPARE(clashes(), before);
+			project()->undoStack()->undo();
+		}
 	}
 
 		// with the setting a strip is as large as the parts of its

@@ -503,6 +503,10 @@ namespace DuplicateLabels
 							info.value(QStringLiteral("exclude_from_bom"))
 								.toString()))
 						continue;
+						//The picture of a device on a cabinet layout
+					if (! info.value(QStringLiteral("panel_of"))
+							  .toString().isEmpty())
+						continue;
 						//The ID of the device it waits for, not one of its own
 					if (DeviceById::holdsKeptId(part)) continue;
 					const QString label = identifier(displayedLabel(part));

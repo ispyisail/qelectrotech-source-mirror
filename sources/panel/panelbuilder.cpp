@@ -403,6 +403,25 @@ QList<PanelBuilder::Candidate> PanelBuilder::candidates(Diagram *diagram)
 		}
 	}
 	if (sync) {
+			// a further symbol of a device, the lamp of a lit button: its
+			// type is the one of a symbol that has the part, it has none
+		const auto said = [](const Candidate &c, const QString &key) {
+			return c.element->elementInformations().value(key).toString().trimmed();
+		};
+		const QList<Candidate> all = out;
+		out.removeIf([&](const Candidate &c) {
+			const QString type = said(c, QETInformation::ELMT_DEVICE_TYPE);
+			if (names.value(c.label) < 2 || type.isEmpty() || c.placed
+					|| !c.information.isNull() || !c.parts.isNull()
+					|| !said(c, QETInformation::ELMT_MANUFACTURER_REF).isEmpty()) return false;
+			return std::any_of(all.cbegin(), all.cend(), [&](const Candidate &o) {
+				return o.element != c.element && o.label == c.label
+						&& !said(o, QETInformation::ELMT_MANUFACTURER_REF).isEmpty()
+						&& said(o, QETInformation::ELMT_DEVICE_TYPE) == type
+						&& said(o, QETInformation::ELMT_PLANT) == said(c, QETInformation::ELMT_PLANT)
+						&& said(o, QETInformation::ELMT_LOCATION) == said(c, QETInformation::ELMT_LOCATION);
+			});
+		});
 		for (auto &candidate : out)
 			if (names.value(candidate.label) > 1)
 				candidate.placed = placedIds.contains(candidate.element->uuid());
