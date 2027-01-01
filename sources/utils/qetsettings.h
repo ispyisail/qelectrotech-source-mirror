@@ -195,6 +195,11 @@ namespace QetSettings
 		// number no materials list has. Off by default.
 	bool askUnknownPart();
 	void setAskUnknownPart(bool ask);
+		// Whether a PLC card given its label and part when placed is asked
+		// its first address, the others counting on from it, and its list
+		// of points has a button for that. Off by default.
+	bool askPlcAddresses();
+	void setAskPlcAddresses(bool ask);
 		// Whether a two-point terminal given its label when placed has its
 		// first point internal and its second external. Off by default.
 	bool terminalsPlacedWithSides();

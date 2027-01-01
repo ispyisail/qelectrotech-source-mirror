@@ -17,6 +17,8 @@
  */
 #include "masterpropertieswidget.h"
 #include "../devicetype/devicetypelink.h"
+#include "../plc/plcaddresses.h"
+#include "../utils/qetsettings.h"
 #include "contactgroupselectiondialog.h"
 #include <qetproject.h>
 #include <diagram.h>
@@ -617,6 +619,17 @@ void MasterPropertiesWidget::updateUi()
 
 			plc_layout->addWidget(m_plc_table);
 
+			m_plc_addresses = new QPushButton(tr("Count the addresses..."), m_plc_widget);
+			m_plc_addresses->setObjectName(QStringLiteral("plcAddresses"));
+			m_plc_addresses->setToolTip(tr("Fills in the addresses of the card, counted on from its first one"));
+			m_plc_addresses->setAutoDefault(false);
+			plc_layout->addWidget(m_plc_addresses, 0, Qt::AlignLeft);
+			connect(m_plc_addresses, &QPushButton::clicked, this, [this]() {
+				const QPointer<MasterPropertiesWidget> self(this);
+				PlcAddressesDialog::askFor(m_element, this);
+				if (self) updateUi();
+			});
+
 			connect(m_plc_table, &QTableWidget::cellChanged, this, &MasterPropertiesWidget::plcIOCellChanged);
 
 			// Context menu for the PLC table
@@ -631,6 +644,7 @@ void MasterPropertiesWidget::updateUi()
 
 		ui->gridLayout->addWidget(m_plc_widget, 0, 0, 1, 5);
 		m_plc_widget->setVisible(true);
+		m_plc_addresses->setVisible(QetSettings::askPlcAddresses());
 
 		// Load PLC data into table (block signals to prevent cellChanged during population)
 		m_plc_updating = true;

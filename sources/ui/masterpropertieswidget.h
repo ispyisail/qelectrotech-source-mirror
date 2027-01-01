@@ -34,6 +34,7 @@ class QTreeWidgetItem;
 class QMenu;
 class QAction;
 class QTableWidget;
+class QPushButton;
 class QSpinBox;
 class QCheckBox;
 class QComboBox;
@@ -115,6 +116,7 @@ class MasterPropertiesWidget : public AbstractElementPropertiesEditorWidget
 		// PLC-specific members
 	QWidget *m_plc_widget = nullptr;
 	QTableWidget *m_plc_table = nullptr;
+	QPushButton *m_plc_addresses = nullptr;
 	QCheckBox *m_plc_break_checkboxes[4] = {nullptr, nullptr, nullptr, nullptr};
 	QSpinBox *m_plc_break_spinboxes[4] = {nullptr, nullptr, nullptr, nullptr};
 	QSpinBox *m_plc_row_height_spinbox = nullptr;

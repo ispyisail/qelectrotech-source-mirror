@@ -127,6 +127,8 @@ namespace {
 			false, false, false, true},
 		{"diagrameditor/ask_unknown_part",
 			false, false, false, true},
+		{"diagrameditor/ask_plc_addresses",
+			false, false, false, true},
 		{"diagrameditor/terminals_placed_with_sides",
 			false, false, false, true},
 		{"reports/terminals_without_pin",

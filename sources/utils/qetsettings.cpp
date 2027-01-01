@@ -611,6 +611,18 @@ namespace QetSettings
 		settings.setValue("diagrameditor/ask_unknown_part", ask);
 	}
 
+	bool askPlcAddresses()
+	{
+		QSettings settings;
+		return settings.value("diagrameditor/ask_plc_addresses", false).toBool();
+	}
+
+	void setAskPlcAddresses(bool ask)
+	{
+		QSettings settings;
+		settings.setValue("diagrameditor/ask_plc_addresses", ask);
+	}
+
 	bool terminalsPlacedWithSides()
 	{
 		QSettings settings;

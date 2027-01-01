@@ -29,6 +29,7 @@
 #include "../TerminalStrip/realterminal.h"
 #include "../TerminalStrip/terminalstripautoimport.h"
 #include "../materiallist/findpartdialog.h"
+#include "../plc/plcaddresses.h"
 #include "../qetgraphicsitem/element.h"
 #include "../qetgraphicsitem/structureboxitem.h"
 #include "../qetgraphicsitem/terminal.h"
@@ -1119,6 +1120,9 @@ void PlaceLabelPartDialog::askForRow(const QList<QPointer<Element>> &symbols, QW
 							   same ? MaterialRecord() : given);
 	}
 	diagram->undoStack().endMacro();
+	if (QetSettings::askPlcAddresses())
+		for (const QPointer<Element> &symbol : std::as_const(placed))
+			PlcAddressesDialog::askFor(symbol, parent);
 		//The device type is asked once as well
 	if (Element *head = placed.value(0); head && asksDeviceType(head))
 		DeviceTypeChooser::askFor(head, parent, placed.mid(1));
@@ -1156,6 +1160,8 @@ void PlaceLabelPartDialog::askFor(Element *symbol, QWidget *parent, const Materi
 							  same ? MaterialRecord() : dialog.record(),
 							  nullptr, dialog.moreParts(),
 							  same ? MaterialRecord() : given);
+		if (QetSettings::askPlcAddresses())
+			PlcAddressesDialog::askFor(placed, parent);
 	}
 	if (!placed) return;
 	if (asksDeviceType(placed)) DeviceTypeChooser::askFor(placed, parent);

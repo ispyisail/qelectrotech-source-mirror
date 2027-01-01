@@ -1239,6 +1239,8 @@ set(QET_SRC_FILES
   ${QET_DIR}/sources/projectcheck/contactdirection.h
   ${QET_DIR}/sources/plc/plcchannelplacement.cpp
   ${QET_DIR}/sources/plc/plcchannelplacement.h
+  ${QET_DIR}/sources/plc/plcaddresses.cpp
+  ${QET_DIR}/sources/plc/plcaddresses.h
   ${QET_DIR}/sources/ui/plcchanneldialog.cpp
   ${QET_DIR}/sources/ui/plcchanneldialog.h
   ${QET_DIR}/sources/projectcheck/designationside.cpp

@@ -701,6 +701,7 @@ qet_add_app_test(tst_unreadablewires tst_unreadablewires.cpp)
 qet_add_app_test(tst_macrolabels tst_macrolabels.cpp)
 # qet_plc_io: one row per PLC I/O entry, with the slave linked to it.
 qet_add_app_test(tst_plcio tst_plcio.cpp)
+qet_add_app_test(tst_plcaddresses tst_plcaddresses.cpp)
 # qet_plc_list: the SPS list, one row per channel of a PLC master, and
 # its pages broken at the masters.
 qet_add_app_test(tst_plclist tst_plclist.cpp)

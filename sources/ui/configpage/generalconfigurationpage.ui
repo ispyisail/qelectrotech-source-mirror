@@ -1279,6 +1279,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_ask_plc_addresses_cb">
+            <property name="text">
+             <string>Ask the first address of a placed PLC card and count the others from it</string>
+            </property>
+            <property name="toolTip">
+             <string>After the Label and part window, for a card with a list of points. Its list, in the properties of the card, then has a button for that too. Unchecked, each address is typed in the list.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_terminals_placed_with_sides_cb">
             <property name="text">
              <string>Make the first point of a placed terminal internal and the second external</string>
@@ -3236,6 +3246,7 @@
   <tabstop>m_ask_contact_device_cb</tabstop>
   <tabstop>m_renumber_devices_cb</tabstop>
   <tabstop>m_ask_unknown_part_cb</tabstop>
+  <tabstop>m_ask_plc_addresses_cb</tabstop>
   <tabstop>m_terminals_placed_with_sides_cb</tabstop>
   <tabstop>m_terminals_without_pin_cb</tabstop>
   <tabstop>m_terminals_join_strip_cb</tabstop>

@@ -282,6 +282,7 @@ GeneralConfigurationPage::GeneralConfigurationPage(QWidget *parent) :
 	ui->m_ask_contact_device_cb->setChecked(QetSettings::askDevicePlacingContact());
 	ui->m_renumber_devices_cb->setChecked(QetSettings::renumberDevicesByLabel());
 	ui->m_ask_unknown_part_cb->setChecked(QetSettings::askUnknownPart());
+	ui->m_ask_plc_addresses_cb->setChecked(QetSettings::askPlcAddresses());
 	ui->m_terminals_placed_with_sides_cb->setChecked(QetSettings::terminalsPlacedWithSides());
 	ui->m_terminals_without_pin_cb->setChecked(QetSettings::terminalsWithoutPinInReports());
 	ui->m_terminals_join_strip_cb->setChecked(QetSettings::terminalsJoinStripOfLabel());
@@ -793,6 +794,7 @@ void GeneralConfigurationPage::applyConf()
 	QetSettings::setAskDevicePlacingContact(ui->m_ask_contact_device_cb->isChecked());
 	QetSettings::setRenumberDevicesByLabel(ui->m_renumber_devices_cb->isChecked());
 	QetSettings::setAskUnknownPart(ui->m_ask_unknown_part_cb->isChecked());
+	QetSettings::setAskPlcAddresses(ui->m_ask_plc_addresses_cb->isChecked());
 	QetSettings::setTerminalsPlacedWithSides(ui->m_terminals_placed_with_sides_cb->isChecked());
 	QetSettings::setTerminalsWithoutPinInReports(ui->m_terminals_without_pin_cb->isChecked());
 	QetSettings::setTerminalsJoinStripOfLabel(ui->m_terminals_join_strip_cb->isChecked());
