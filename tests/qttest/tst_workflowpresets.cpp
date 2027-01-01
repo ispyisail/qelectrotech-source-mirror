@@ -30,6 +30,7 @@
 #include "cablelist/cabletypelist.h"
 #include "conductorproperties.h"
 #include "diagramview.h"
+#include "exportproperties.h"
 #include "project/newprojectdefaults.h"
 #include "properties/reportproperties.h"
 #include "properties/xrefproperties.h"
@@ -536,6 +537,25 @@ private slots:
 		QETProject other;
 		QVERIFY(!other.hasCableAutoNum());
 		QVERIFY(!CableTypeList::typeIsPartNumber());
+	}
+
+	/// The contact tables of the coils are clear of the wires, and the
+	/// pin numbers are printed
+	void partsDrivenDrawsForThePaper()
+	{
+		const auto table = [] {
+			return XRefProperties::defaultProperties().value(QStringLiteral("coil")).snapTo();
+		};
+		QCOMPARE(table(), XRefProperties::Label);
+		WorkflowPresets::use(Kind::PartsDriven);
+		QCOMPARE(table(), XRefProperties::Bottom);
+		QCOMPARE(XRefProperties::defaultProperties().value(QStringLiteral("protection")).snapTo(),
+			 XRefProperties::Label);
+		QVERIFY(ExportProperties::defaultPrintProperties().draw_terminal_names);
+		QVERIFY(ExportProperties::defaultExportProperties().draw_terminal_names);
+		WorkflowPresets::use(Kind::Structured);
+		QCOMPARE(table(), XRefProperties::Label);
+		QVERIFY(!ExportProperties::defaultPrintProperties().draw_terminal_names);
 	}
 
 	void theWindow()

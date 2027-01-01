@@ -175,10 +175,26 @@ namespace {
 			false, false, true, true},
 		{"project/bridges-join-potential",
 			false, false, true, true},
+			//The pin numbers are on the paper as on the screen
+		{"print/defaultdrawterminalnames",
+			false, false, false, true},
+		{"export/defaultdrawterminalnames",
+			false, false, false, true},
 	};
 
 	const QString split_key =
 			QStringLiteral("diagrameditor/split_wire_numbers");
+
+	/// Where the contact table of a coil stands in a new project
+	const QString contact_table_key =
+			QStringLiteral("diagrameditor/defaultxrefcoilsnapto");
+
+	/// In one row at the foot of the sheet, clear of the coil's wire
+	QString contactTable(Kind kind)
+	{
+		return kind == Kind::PartsDriven ? QStringLiteral("bottom")
+										 : QStringLiteral("label");
+	}
 
 	const QString drag_key =
 			QStringLiteral("diagrameditor/drag_places_auto_conductor");
@@ -376,7 +392,7 @@ QStringList WorkflowPresets::keys()
 {
 	QStringList keys;
 	for (const Row &row : rows) keys << QLatin1String(row.key);
-	keys << split_key << drag_key << before_key;
+	keys << split_key << drag_key << before_key << contact_table_key;
 	return keys;
 }
 
@@ -396,6 +412,9 @@ bool WorkflowPresets::use(Kind kind)
 			live.setValue(key, row.value(kind));
 	}
 	setWires(kind, live);
+	if (live.value(contact_table_key, contactTable(Kind::Structured)).toString()
+			!= contactTable(kind))
+		live.setValue(contact_table_key, contactTable(kind));
 	const Standard before =
 			NewProjectDefaults::fromSettings(live).drawing_standard;
 	const NewProjectDefaults then = projectOptions(kind, before);
