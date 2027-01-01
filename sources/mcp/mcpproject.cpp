@@ -823,15 +823,11 @@ QDomDocument read(const QString &path)
 	if (!file.open(QIODevice::ReadOnly))
 		throw McpFailure{QStringLiteral("%1 cannot be read: %2")
 						.arg(path, file.errorString())};
-	QDomDocument document;
-	const QDomDocument::ParseResult result = document.setContent(
-			&file, QDomDocument::ParseOption::PreserveSpacingOnlyNodes);
-	if (!result)
-		throw McpFailure{QStringLiteral(
-				"%1 is not parseable XML: %2: line %3, column %4")
-						.arg(QFileInfo(path).fileName(), result.errorMessage)
-						.arg(result.errorLine)
-						.arg(result.errorColumn)};
+	QString error;
+	const QDomDocument document = parse(file.readAll(), &error);
+	if (!error.isEmpty())
+		throw McpFailure{QStringLiteral("%1 is not parseable XML: %2")
+						.arg(QFileInfo(path).fileName(), error)};
 	return document;
 }
 
@@ -1055,6 +1051,7 @@ QJsonObject elementInfo(const QDomElement &root, const QString &path)
 }
 
 QJsonObject scan(const QJsonObject &arguments,
+		const std::function<bool(const QString &)> &leads_out,
 		const std::function<QDomDocument(const QString &)> &open)
 {
 	const QString folder = arguments["directory"].toString();
@@ -1077,6 +1074,12 @@ QJsonObject scan(const QJsonObject &arguments,
 	QJsonArray per_file, unreadable, skipped;
 	Ordered<int> values;
 	for (const QStringList &parts : std::as_const(files)) {
+		const QString path = QDir(folder).filePath(parts.join('/'));
+		if (leads_out(path)) {
+			unreadable << Json{{"file", parts.last()},
+					{"error", "a link that leads out of the workspace"}};
+			continue;
+		}
 		if (parts.last().endsWith(
 					QLatin1String(".qetz"), Qt::CaseInsensitive) &&
 				++zipped > most_zipped) {
@@ -1085,7 +1088,7 @@ QJsonObject scan(const QJsonObject &arguments,
 		}
 		QDomDocument document;
 		try {
-			document = open(QDir(folder).filePath(parts.join('/')));
+			document = open(path);
 		} catch (const McpFailure &failure) {
 			unreadable << Json{{"file", parts.last()}, {"error", failure.text}};
 			continue;

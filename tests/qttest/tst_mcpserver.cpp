@@ -4,6 +4,7 @@
 
 	SPDX-License-Identifier: GPL-2.0-or-later
 */
+#include "mcp/mcpcommon.h"
 #include "mcp/mcpserver.h"
 #include "mcp/mcpworker.h"
 #include "mcp/mcpworkspace.h"
@@ -30,6 +31,9 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
 
 /**
 	@brief The MCP server (sources/mcp), without opening a project.
@@ -127,13 +131,15 @@ class tst_mcpserver : public QObject
 			QTest::newRow("notification") << QByteArray(
 					R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
 			QTest::newRow("call without an id") << QByteArray(
-					R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"qet_about"}})");
+					R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"qet_element_build","arguments":{"names":{"en":"x"},"parts":[],"terminals":[],"output":")" +
+					m_ws.toUtf8() + R"(/unasked.elmt"}}})");
 		}
 		void unanswered()
 		{
 			QFETCH(QByteArray, line);
 			McpServer s = server();
 			QCOMPARE(s.reply(line), QByteArray());
+			QVERIFY(!QFile::exists(m_ws + "/unasked.elmt"));
 		}
 
 		void errors_data()
@@ -270,9 +276,10 @@ class tst_mcpserver : public QObject
 					allowed);
 
 			// and the tools ask: nothing is written outside
+			QFile::copy(m_ws + "/good.qet", m_ws + "/from.qet");
 			McpServer s = server();
 			const QJsonObject r = call(s, "qet_export",
-					{{"project", m_ws + "/good.qet"}, {"format", "info"},
+					{{"project", m_ws + "/from.qet"}, {"format", "info"},
 							{"output", m_ws + path}, {"overwrite", true}});
 			QCOMPARE(r["isError"].toBool(), !allowed);
 			QVERIFY(!QFile::exists(m_ws + "-other/new.qet"));
@@ -345,6 +352,42 @@ class tst_mcpserver : public QObject
 			QVERIFY(!QFile::exists(m_ws + "/x.qet"));
 		}
 #endif
+
+		/// "overwrite" is for an earlier export, not for the drawing itself
+		void exportKeepsTheProject()
+		{
+			McpServer s = server();
+			QVERIFY(text(
+					call(s, "qet_export",
+							{{"project", m_ws + "/good.qet"}, {"format", "bom"},
+									{"output", m_ws + "/./good.qet"},
+									{"overwrite", true}}))
+							.contains("must differ"));
+#ifndef Q_OS_WIN
+			// A second name of the same file
+			QCOMPARE(::link(qPrintable(m_ws + "/good.qet"),
+							 qPrintable(m_ws + "/hard.qet")),
+					0);
+			QVERIFY(text(
+					call(s, "qet_export",
+							{{"project", m_ws + "/good.qet"}, {"format", "bom"},
+									{"output", m_ws + "/hard.qet"},
+									{ "overwrite",
+										true }}))
+							.contains("must differ"));
+			// A folder that gets a file per folio, one of them a link
+			QVERIFY(QDir().mkpath(m_ws + "/sheets"));
+			QVERIFY(QFile::link(
+					m_ws + "-other/secret.qet", m_ws + "/sheets/01.png"));
+			QVERIFY(text(
+					call(s, "qet_export",
+							{{"project", m_ws + "/good.qet"}, {"format", "png"},
+									{"output", m_ws + "/sheets"},
+									{ "overwrite",
+										true }}))
+							.contains("leads out"));
+#endif
+		}
 
 		void existingFileIsKept()
 		{
@@ -699,7 +742,7 @@ JSON.parse(cases).map(function (c, i) {
 			const QString path = m_ws + "/new/coil.elmt";
 			QFile::remove(path);
 			QJsonObject a{{"output", path},
-					{"names", QJsonObject{{"en", "Coil <é>"}}},
+					{"names", QJsonObject{{"en", "Coil <é>"}}}, {"uuid", ""},
 					{"parts",
 							QJsonArray{QJsonObject{{"type", "line"}, {"x1", 0},
 									{"y1", -3.5}, {"x2", 0}, {"y2", 9}}}},
@@ -719,6 +762,9 @@ JSON.parse(cases).map(function (c, i) {
 			}
 			const QJsonObject made = answer(r);
 			QVERIFY2(made["ok"].toBool(), qPrintable(text(r)));
+			QFile file(path);
+			QVERIFY(file.open(QIODevice::ReadOnly));
+			QVERIFY(!file.readAll().contains("uuid=\"\""));
 			QCOMPARE(made["height"].toInt(), 60);
 			QCOMPARE(made["hotspot_y"].toInt(), 30);
 			QCOMPARE(made["terminal_index_order"].toArray(),
@@ -774,6 +820,14 @@ JSON.parse(cases).map(function (c, i) {
 			};
 			QCOMPARE(answer(search(collection))["total_matches"].toInt(), 1);
 			QVERIFY(text(search(m_ws + "-other")).contains("outside"));
+			// Named from the collection's own folder, wherever it was searched
+			QVERIFY(QDir().mkpath(collection + "/sub"));
+			write(collection + "/sub/relay_c.elmt",
+					"<definition><names><name lang='en'>Relay c</name></names>"
+					"</definition>");
+			QVERIFY(text(search(collection + "/sub"))
+							.contains("common://sub/relay_c.elmt"));
+			QVERIFY(QFile::remove(collection + "/sub/relay_c.elmt"));
 			QVERIFY(text(call(s, "qet_scan", {{"directory", collection}}))
 							.contains("outside"));
 			// Renamed: as many files as before, and none newer
@@ -816,8 +870,28 @@ JSON.parse(cases).map(function (c, i) {
 								 folder }}))["non_empty"]
 							 .toInt(),
 					1);
+			// A refused one takes no place of those that may be unpacked
+			QVERIFY(QFile::link(m_ws + "-other/out.qet", folder + "/a.qetz"));
+			write(folder + "/b.qetz", "not a zip");
+			const QJsonObject few = answer(call(
+					s, "qet_scan", {{"directory", folder}, {"max_qetz", 1}}));
+			QVERIFY(!few.contains("skipped_qetz"));
 
-			// Symbols too, except in an installed collection
+			// Nor is a circuit in a folder of them imported
+			write(m_ws + "-other/x.circ", "");
+			QVERIFY(QFile::link(m_ws + "-other/x.circ", folder + "/x.circ"));
+			QVERIFY(text(call(s, "qet_fluidsim_import",
+								 {{"circuit", folder},
+										 {"output", m_ws + "/fluid.qet"}}))
+							.contains("leads out"));
+
+			// Symbols too, except in an installed collection, where a folder
+			// can be a link as well
+			QVERIFY(QDir().mkpath(m_ws + "-other/symbols"));
+			write(m_ws + "-other/symbols/deep.elmt",
+					"<definition><names><name lang='en'>Deep</name></names>"
+					"</definition>");
+			QVERIFY(QFile::link(m_ws + "-other/symbols", folder + "/symbols"));
 			const QByteArray symbol =
 					"<definition><names><name lang='en'>Hidden</name></names>"
 					"</definition>";
@@ -834,7 +908,29 @@ JSON.parse(cases).map(function (c, i) {
 							 {{ "directory",
 								 folder }}))["indexed"]
 							 .toInt(-1),
-					1);
+					2);
+		}
+#endif
+
+		/// A collection that cannot be resolved allows nothing
+		void noFolderIsNotEveryFolder()
+		{
+			QVERIFY(!McpWorkspace::isWithin("/etc/passwd", {QString()}));
+			QVERIFY(!McpWorkspace::isWithin("//server/share", {QString()}));
+			QVERIFY(McpWorkspace::isWithin("/a/b", {QString(), "/a"}));
+		}
+
+#ifdef QET_HAS_SCRIPTING
+		/// The layout rules run in the server itself: they end in time
+		void evaluateWithin()
+		{
+			QJSEngine quick;
+			QCOMPARE(McpCommon::evaluateWithin(quick, "6 * 7", 60000).toInt(),
+					42);
+			QVERIFY(!quick.isInterrupted());
+			QJSEngine endless;
+			McpCommon::evaluateWithin(endless, "for (;;) ;", 100);
+			QVERIFY(endless.isInterrupted());
 		}
 #endif
 
@@ -853,6 +949,7 @@ JSON.parse(cases).map(function (c, i) {
 												{"x", 0}, {"y", 0}}}}}));
 			};
 			QVERIFY(edit(m_ws + "-other/secret.qet").contains("outside"));
+			QVERIFY(edit("$t").contains("not a reference"));
 			QVERIFY(!edit(m_ws + "/good.qet").contains("outside"));
 			QVERIFY(text(
 					call(s, "qet_edit",
@@ -862,6 +959,49 @@ JSON.parse(cases).map(function (c, i) {
 									{"operations", QJsonArray{QJsonObject{{"op",
 														   "add_folio"}}}}}))
 							.contains("must differ"));
+		}
+
+		/// So is a symbol, by its file or from a collection
+		void editSymbols()
+		{
+			QVERIFY(QDir().mkpath(m_ws + "/lib"));
+			McpServer s = server();
+			QString op = "add_element";
+			auto edit = [&](const QString &symbol) {
+				return text(call(s, "qet_edit",
+						{{"project", m_ws + "/good.qet"},
+								{"output", m_ws + "/edited.qet"},
+								{"overwrite", true},
+								{"elements_dir", m_ws + "/lib"},
+								{"operations",
+										QJsonArray{QJsonObject{{"op", op},
+												{"folio", 0}, {"path", symbol},
+												{"x", 0}, {"y", 0}}}}}));
+			};
+			QVERIFY(edit(m_ws + "-other/a.elmt").contains("outside"));
+			QVERIFY(edit("$t").contains("not a reference"));
+			op = "place_element";
+			QVERIFY(edit(m_ws + "-other/a.elmt").contains("outside"));
+			QVERIFY(edit("common://../a.elmt").contains("leads out"));
+			op = "add_element";
+			QVERIFY(edit("../ws-other/a.elmt").contains("outside"));
+			for (const char *out : {"common://../../ws-other/a.elmt",
+						 "custom://x/../../a.elmt", "common://..\\a.elmt",
+						 "common://.common://./a.elmt"})
+				QVERIFY2(edit(out).contains("leads out"), out);
+			for (const QString &in :
+					{m_ws + "/lib/a.elmt", QString("common://x/a..b.elmt"),
+							QString("embed://import/a.elmt")}) {
+				const QString said = edit(in);
+				QVERIFY2(!said.contains("outside") &&
+								 !said.contains("leads out"),
+						qPrintable(in));
+			}
+#ifndef Q_OS_WIN
+			QVERIFY(QFile::link(
+					m_ws + "-other/secret.qet", m_ws + "/lib/out.elmt"));
+			QVERIFY(edit("common://out.elmt").contains("leads out"));
+#endif
 		}
 
 		// -------------------------------------------------------- live mode

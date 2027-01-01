@@ -5,6 +5,7 @@
 	SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "mcpcommon.h"
+#include "mcpproject.h"
 #include "mcpserver.h"
 #include "mcpworkspace.h"
 
@@ -21,6 +22,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <filesystem>
 
 using Json = QJsonObject;
 using namespace McpCommon;
@@ -36,14 +38,35 @@ constexpr int kIconMaxKb = 64;
 constexpr int kScriptLogKept = 400000;
 constexpr int kLogLinesKept = 60;
 
-/// A link in an allowed folder can lead out of the workspace
-bool leadsOut(const QString &file)
+} // namespace
+
+bool McpCommon::leadsOut(const QString &file, const QStringList &roots)
 {
 	return !McpWorkspace::isUnlimited() &&
-		   !McpWorkspace::isWithin(
-				   McpWorkspace::resolve(file), McpWorkspace::roots());
+		   !McpWorkspace::isWithin(McpWorkspace::resolve(file), roots);
 }
 
+bool McpCommon::sameFile(const QString &a, const QString &b)
+{
+	std::error_code unknown; // one that is not there is no other file
+	return QFileInfo(a) == QFileInfo(b) ||
+		   std::filesystem::equivalent(QFileInfo(a).filesystemFilePath(),
+				   QFileInfo(b).filesystemFilePath(), unknown);
+}
+
+QString McpCommon::linkOutIn(const QString &folder, const QString &suffix)
+{
+	const QDir dir(folder);
+	const QStringList roots = McpWorkspace::roots();
+	const QStringList files = dir.entryList({QStringLiteral("*.") + suffix},
+			QDir::AllEntries | QDir::Hidden | QDir::System);
+	for (const QString &file : files)
+		if (leadsOut(dir.filePath(file), roots)) return dir.filePath(file);
+	return {};
+}
+
+namespace
+{
 QString textOf(const QString &path)
 {
 	QFile file(path);
@@ -354,9 +377,10 @@ Json removeRecording(const Json &arguments)
 	requireConsent();
 	Recording r = recording(arguments);
 	const QFileInfo folder(r.folder.path());
-	// A link to a folder is not the folder
-	const bool removed = folder.isSymLink() ? QFile::remove(folder.filePath())
-											: r.folder.removeRecursively();
+	// A link to a folder is not the folder, nor is a junction on Windows
+	const bool removed = folder.isJunction()  ? QDir().rmdir(folder.filePath())
+						 : folder.isSymLink() ? QFile::remove(folder.filePath())
+											  : r.folder.removeRecursively();
 	if (!removed)
 		throw McpFailure{QStringLiteral("%1 cannot be removed completely")
 						.arg(folder.filePath())};
@@ -381,19 +405,23 @@ QJsonObject McpServer::otherTool(const QString &name, const Json &arguments)
 		const bool installed = McpWorkspace::isWithin(
 				McpWorkspace::resolve(arguments["directory"].toString()),
 				collectionRoots());
-		return m_symbols.search(arguments, collections(QString()),
-				installed ? nullptr : leadsOut);
+		Collections known = collections(QString());
+		if (!m_options.collection.isEmpty())
+			known["common"] = m_options.collection;
+		if (installed) return m_symbols.search(arguments, known, nullptr);
+		return m_symbols.search(arguments, known,
+				[roots = McpWorkspace::roots()](
+						const QString &file) { return leadsOut(file, roots); });
 	}
 	if (name == QLatin1String("qet_diff"))
 		return difference(document(arguments["before"].toString()),
 				document(arguments["after"].toString()));
 	if (name == QLatin1String("qet_scan"))
-		return McpProject::scan(arguments, [this](const QString &file) {
-			if (leadsOut(file))
-				throw Failure{QStringLiteral(
-						"a link that leads out of the workspace")};
-			return document(file);
-		});
+		return McpProject::scan(
+				arguments,
+				[roots = McpWorkspace::roots()](
+						const QString &file) { return leadsOut(file, roots); },
+				[this](const QString &file) { return document(file); });
 	if (name == QLatin1String("qet_edit")) return edit(arguments);
 	if (name == QLatin1String("qet_project_new")) return newProject(arguments);
 	if (name == QLatin1String("qet_element_build"))
@@ -435,7 +463,9 @@ QJsonObject McpServer::otherTool(const QString &name, const Json &arguments)
 
 QDomDocument McpServer::document(const QString &path)
 {
-	if (!path.endsWith(QLatin1String(".qetz"), Qt::CaseInsensitive))
+	// Zipped, or a database: read as the .qet QElectroTech saves from it
+	if (!path.endsWith(QLatin1String(".qetz"), Qt::CaseInsensitive) &&
+			!path.endsWith(QLatin1String(".qetdb"), Qt::CaseInsensitive))
 		return McpProject::read(path);
 	QFile file(path);
 	QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -540,10 +570,15 @@ QJsonObject McpServer::check(const Json &arguments)
 								{"check_failures", failures.size()}}},
 			{"findings", findings}, {"passed", passed},
 			{"check_failures", failures}};
-	if (result.contains("hint")) {
+	if (result.contains("hint") || !answers.isArray()) {
 		out["ok"] = false;
-		out["hint"] = result["hint"];
+		out["hint"] = result.contains("hint")
+							  ? result["hint"]
+							  : QJsonValue("the checks could not be run: "
+										   "\"stderr\" says why");
 		out["exit_code"] = orNull(result["exit_code"]);
+		if (!answers.isArray() && result.contains("stderr"))
+			out["stderr"] = result["stderr"];
 	}
 	return out;
 }
@@ -705,13 +740,12 @@ QJsonObject McpServer::installScript(const Json &arguments)
 			throw Failure{
 					QStringLiteral("'icon_svg' must be SVG text under %1 KB")
 							.arg(kIconMaxKb)};
-		QDomDocument picture;
-		const QDomDocument::ParseResult parsed = picture.setContent(
-				svg, QDomDocument::ParseOption::UseNamespaceProcessing);
-		if (!parsed)
+		QString error;
+		const QDomDocument picture = McpProject::parse(svg, &error, true);
+		if (!error.isEmpty())
 			throw Failure{
 					QStringLiteral("'icon_svg' is not well-formed XML: ") +
-					parsed.errorMessage};
+					error};
 		if (picture.documentElement().localName() != QLatin1String("svg"))
 			throw Failure{QStringLiteral(
 					"'icon_svg' must have <svg> as its root element")};

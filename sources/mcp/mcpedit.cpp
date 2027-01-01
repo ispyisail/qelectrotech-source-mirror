@@ -6,6 +6,7 @@
 */
 #include "../import/fluidsim/fluidsimimport.h"
 #include "mcpcommon.h"
+#include "mcpproject.h"
 #include "mcpserver.h"
 
 #include <QCoreApplication>
@@ -55,15 +56,13 @@ void makeFolderOf(const QString &path)
 
 void checkTemplate(int i, const QJsonValue &xml)
 {
-	QDomDocument document;
-	const QDomDocument::ParseResult parsed =
-			document.setContent(xml.toString());
+	QString error;
+	const QDomDocument document = McpProject::parse(xml.toString(), &error);
 	const QDomElement root = document.documentElement();
 	const QString name = root.attribute("name");
 	QString wrong;
-	if (!parsed)
-		wrong = QStringLiteral("the template is not well-formed XML: ") +
-				parsed.errorMessage;
+	if (!error.isEmpty())
+		wrong = QStringLiteral("the template is not well-formed XML: ") + error;
 	else if (root.tagName() != QLatin1String("titleblocktemplate") ||
 			 name.isEmpty())
 		wrong = "\"xml\" must be a <titleblocktemplate> with a name";
@@ -297,7 +296,7 @@ QJsonObject McpServer::edit(const Json &arguments)
 		throw Failure{QStringLiteral("no such project: ") + project};
 	if (operations.isEmpty())
 		throw Failure{QStringLiteral("operations must be a non-empty list")};
-	if (QFileInfo(output) == QFileInfo(project))
+	if (sameFile(output, project))
 		throw Failure{
 				QStringLiteral("output must differ from project; this tool "
 							   "does not edit a project in place")};
@@ -526,8 +525,8 @@ QJsonObject McpServer::buildElement(const Json &arguments)
 		parent.appendChild(e);
 		return e;
 	};
-	add(root, "uuid")
-			.setAttribute("uuid", arguments["uuid"].toString(newUuid()));
+	const QString uuid = arguments["uuid"].toString();
+	add(root, "uuid").setAttribute("uuid", uuid.isEmpty() ? newUuid() : uuid);
 	auto addTexts = [&](QDomElement parent, const char *tag, const char *key,
 							const Json &texts) {
 		for (auto it = texts.begin(); it != texts.end(); ++it) {
@@ -600,6 +599,14 @@ QJsonObject McpServer::importFluidSim(const Json &arguments)
 	const QString output = arguments["output"].toString();
 	if (!QFileInfo::exists(circuit))
 		throw Failure{QStringLiteral("no such circuit or folder: ") + circuit};
+	// The import takes every circuit of a folder, and follows links
+	if (QFileInfo(circuit).isDir()) {
+		const QString link = linkOutIn(circuit, QStringLiteral("circ"));
+		if (!link.isEmpty())
+			throw Failure{QStringLiteral(
+					"%1 is a link that leads out of the workspace")
+							.arg(link)};
+	}
 	if (QFileInfo(output).suffix().toLower() != QLatin1String("qet"))
 		throw Failure{QStringLiteral("output must end in .qet")};
 	if (!scriptingAllowed())

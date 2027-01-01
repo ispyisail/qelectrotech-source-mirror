@@ -12,10 +12,12 @@
 #include <QFileInfo>
 #ifdef QET_HAS_SCRIPTING
 #include <QJSEngine>
+#include <QSemaphore>
 #endif
 
 #include <algorithm>
 #include <cmath>
+#include <thread>
 #include <tuple>
 
 using Json = QJsonObject;
@@ -164,9 +166,24 @@ void dropUnsplitRows(Json &answer, const QJsonArray &rows)
 }
 } // namespace
 
+#ifdef QET_HAS_SCRIPTING
+QJSValue McpCommon::evaluateWithin(
+		QJSEngine &engine, const QString &source, int ms)
+{
+	QSemaphore done;
+	std::thread watch([&] {
+		if (!done.tryAcquire(1, ms)) engine.setInterrupted(true);
+	});
+	const QJSValue value = engine.evaluate(source);
+	done.release();
+	watch.join();
+	return value;
+}
+#endif
+
 /// Reads the folios and applies the rules to them; no fix is tried
 QJsonObject McpServer::scoreLayout(
-		const QString &project, const Json &arguments, int limit)
+		const QString &project, const Json &arguments, int limit, bool keep)
 {
 #ifdef QET_HAS_SCRIPTING
 	const Json table = m_description["layout"].toObject();
@@ -175,9 +192,10 @@ QJsonObject McpServer::scoreLayout(
 			QStringLiteral("var found = [];\n"
 						   "function emit(data) { found.push(data); }\n") +
 					table["script"].toString().replace("@FOLIO@",
-							QString::number(arguments["folio"].toInt() - 1)) +
+							QString::number(
+									arguments["folio"].toInteger() - 1)) +
 					QStringLiteral("\nJSON.stringify(found);\n"),
-			arguments, read, limit > 0);
+			arguments, read, keep);
 	QJsonArray folios = read.toArray();
 	if (folios.isEmpty()) {
 		Json answer{{"ok", false}, {"hint", result["hint"]}};
@@ -211,13 +229,20 @@ QJsonObject McpServer::scoreLayout(
 							{"style", arguments["style"].toString("auto")},
 							{"limit", limit}})
 							.toJson(QJsonDocument::Compact)));
-	const QJSValue answer = engine.evaluate(
+	const int seconds = timeoutOf(arguments);
+	const QJSValue answer = evaluateWithin(engine,
 			QString::fromUtf8(rules.readAll()) +
-			QStringLiteral(
-					"var i = JSON.parse(input), l = qetMcpLayout(i.layout);\n"
-					"JSON.stringify(l.answer(i.folios.map(function (f) {\n"
-					"	return l.folio(f, i.shift);\n"
-					"}), i.style, i.limit));\n"));
+					QStringLiteral("var i = JSON.parse(input), l = "
+								   "qetMcpLayout(i.layout);\n"
+								   "JSON.stringify(l.answer(i.folios.map("
+								   "function (f) {\n"
+								   "	return l.folio(f, i.shift);\n"
+								   "}), i.style, i.limit));\n"),
+			seconds * 1000);
+	if (engine.isInterrupted())
+		return {{"ok", false}, {"timed_out", true}, {"timeout_s", seconds},
+				{"hint", "the layout check took too long: give \"folio\" to "
+						 "check one folio, or raise \"timeout\""}};
 	if (answer.isError())
 		throw Failure{QStringLiteral("the layout check failed: ") +
 					  answer.toString()};
@@ -226,12 +251,14 @@ QJsonObject McpServer::scoreLayout(
 	Q_UNUSED(project)
 	Q_UNUSED(arguments)
 	Q_UNUSED(limit)
+	Q_UNUSED(keep)
 	throw Failure{
 			QStringLiteral("this QElectroTech was built without scripting")};
 #endif
 }
 
-QJsonObject McpServer::layoutCheck(const Json &arguments, bool verify)
+QJsonObject McpServer::layoutCheck(
+		const Json &arguments, bool verify, bool keep)
 {
 	const QString project = arguments["project"].toString();
 	const int limit = arguments["limit"].toInt(50);
@@ -244,7 +271,7 @@ QJsonObject McpServer::layoutCheck(const Json &arguments, bool verify)
 	if (!styles.contains(arguments["style"].toString("auto")))
 		throw Failure{QStringLiteral("unknown style '%1'; expected one of %2")
 						.arg(arguments["style"].toString(), styles.join(", "))};
-	if (arguments["folio"].toInt(1) < 1)
+	if (arguments["folio"].toInteger(1) < 1)
 		throw Failure{QStringLiteral("folio is counted from 1, as "
 									 "qet_elements numbers them")};
 	for (const char *key :
@@ -253,7 +280,7 @@ QJsonObject McpServer::layoutCheck(const Json &arguments, bool verify)
 			throw Failure{
 					QStringLiteral("%1 must be >= 0").arg(QLatin1String(key))};
 
-	Json answer = scoreLayout(project, arguments, limit);
+	Json answer = scoreLayout(project, arguments, limit, keep);
 	const QJsonArray split_rows = answer.take("split_rows").toArray();
 	if (verify && answer["ok"].toBool())
 		verifyFixes(answer, arguments, split_rows);
@@ -303,7 +330,7 @@ void McpServer::verifyFixes(
 						arguments, saved, false);
 				if (!saved.toBool()) return {};
 			}
-			const Json again = scoreLayout(copy, arguments, 0);
+			const Json again = scoreLayout(copy, arguments, 0, false);
 			return again["ok"].toBool() ? again : Json();
 		} catch (const Failure &) {
 			return {};
@@ -456,7 +483,7 @@ QJsonObject McpServer::liveLayoutCheck(const Json &arguments)
 	else if (folio != QLatin1String("all"))
 		throw Failure{QStringLiteral("'folio' is \"current\", \"all\" or a "
 									 "folio number counted from 1")};
-	Json answer = layoutCheck(a, false);
+	Json answer = layoutCheck(a, false, false);
 	answer["checked"] =
 			"the open project, as on screen (unsaved changes included)";
 	return answer;

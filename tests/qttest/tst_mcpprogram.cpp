@@ -151,6 +151,10 @@ class tst_mcpprogram : public QObject
 					call("qet_query", {{"project", "broken.qet"}});
 			QCOMPARE(a["ok"].toBool(true), false);
 			QVERIFY(a["stderr"].toString().contains("Failed to open project"));
+			const QJsonObject c =
+					call("qet_check", {{"project", "broken.qet"}});
+			QCOMPARE(c["ok"].toBool(true), false);
+			QVERIFY(c["stderr"].toString().contains("Failed to open project"));
 			QVERIFY(call("qet_query", {{"project", "a.qet"}})["ok"].toBool());
 		}
 
@@ -224,6 +228,21 @@ class tst_mcpprogram : public QObject
 			QCOMPARE(a["ok"].toBool(true), false);
 			QCOMPARE(a["operations"].toArray().size(), 1);
 
+			// A project that is a database, written and read
+			a = edit("drawn.qetdb", {QJsonObject{{"op", "add_folio"}}});
+			QVERIFY2(a["ok"].toBool(), qPrintable(a["hint"].toString()));
+			a = call("qet_edit",
+					{{"project", "drawn.qetdb"}, {"output", "again.qet"},
+							{"operations", QJsonArray{QJsonObject{
+												   {"op", "add_folio"}}}}});
+			QVERIFY2(a["ok"].toBool(), qPrintable(a["hint"].toString()));
+			a = call("qet_project_info", {{"path", "drawn.qetdb"}});
+			QCOMPARE(a["folio_count"].toInt(), 3);
+
+			// Not taken for "every folio"
+			a = call("qet_layout_check",
+					{{"project", "drawn.qet"}, {"folio", qint64(4294967297)}});
+			QCOMPARE(a["ok"].toBool(true), false);
 			a = call("qet_layout_check", {{"project", "drawn.qet"}});
 			QVERIFY2(a["ok"].toBool(), qPrintable(a["hint"].toString()));
 			QCOMPARE(std::as_const(a)["summary"]["folios"].toInt(), 4);
@@ -283,6 +302,22 @@ class tst_mcpprogram : public QObject
 			QVERIFY2(text.contains(says), qPrintable(text));
 			QVERIFY(r["result"]["isError"].toBool());
 			QVERIFY(!QFileInfo::exists(m_dir.path() + "/wrong.qet"));
+		}
+
+		void operationThatIsNoObject()
+		{
+			const QJsonObject r = send({{"jsonrpc", "2.0"}, {"id", 1},
+					{"method", "tools/call"},
+					{"params",
+							QJsonObject{{"name", "qet_edit"},
+									{"arguments",
+											QJsonObject{{"project", "a.qet"},
+													{"output", "wrong.qet"},
+													{"operations",
+															QJsonArray{
+																	"x"}}}}}}});
+			QVERIFY(r["result"]["content"][0]["text"].toString().contains(
+					"is not an object"));
 		}
 
 		/// It ends when the assistant closes stdin, and saved nothing

@@ -2116,6 +2116,9 @@ class ElementSearch(unittest.TestCase):
             self.assertEqual(path("mine/SOLION", "inverter"), "custom://SOLION/inverter.elmt")
             self.assertEqual(path("firm", "pump"), "company://pump.elmt")
             self.assertEqual(path("other", "lamp"), "common://lamp.elmt")
+        with mock.patch.object(m, "default_elements_dir", lambda: (self.root / "other").resolve()):
+            self.put("other/sub/motor.elmt", {"en": "Motor"})
+            self.assertEqual(path("other/sub", "motor"), "common://sub/motor.elmt")
         # the same folder, no longer the user collection: re-indexed
         with mock.patch.dict(os.environ, {"QET_MCP_INFO_FILE": str(self.root / "none.json")}):
             self.assertEqual(path("mine", "inverter"), "common://SOLION/inverter.elmt")
@@ -3208,6 +3211,32 @@ class PathPolicy(unittest.TestCase):
 
     def test_read_inside_the_workspace_is_allowed(self):
         m.enforce_path_policy("qet_project_info", {"path": str(self.root / "ok.qet")})
+
+    def test_a_symbol_from_outside_is_refused(self):
+        lib = self.root / "lib"
+        lib.mkdir()
+        (self.outside / "a.elmt").write_text("<definition/>")
+
+        def edit(path, op="add_element", key="path"):
+            m.enforce_path_policy("qet_edit", {
+                "project": str(self.root / "ok.qet"), "output": str(self.root / "new.qet"),
+                "elements_dir": str(lib), "operations": [{"op": op, key: path}]})
+        for op in ("add_element", "place_element"):
+            with self.subTest(op=op), self.assertRaisesRegex(ValueError, "outside the workspace"):
+                edit(str(self.outside / "a.elmt"), op)
+        for args in (("$t",), ("$t", "place_element"), ("$t", "add_image", "file")):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "not a reference"):
+                edit(*args)
+        for path in ("common://../../outside/a.elmt", "custom://x/../../a.elmt",
+                     "common://..\\a.elmt", "common://.common://./a.elmt"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "leads out"):
+                edit(path)
+        for path in (str(lib / "a.elmt"), "common://x/a..b.elmt", "embed://import/a.elmt"):
+            edit(path)
+        if os.name != "nt":
+            (lib / "out.elmt").symlink_to(self.outside / "a.elmt")
+            with self.assertRaisesRegex(ValueError, "leads out"):
+                edit("common://out.elmt")
 
     def test_read_outside_the_workspace_is_refused(self):
         with self.assertRaisesRegex(ValueError, "outside the workspace"):
@@ -6218,6 +6247,19 @@ class BomExportOptions(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_export(format="wiring", no_junctions=True)
 
+    def test_the_project_is_never_the_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "a.qet"
+            proj.write_text("<project/>")
+            os.link(proj, Path(tmp) / "b.qet")
+            for output in (proj, Path(tmp) / "b.qet", Path(tmp) / "x" / ".." / "a.qet"):
+                with self.assertRaisesRegex(ValueError, "must differ"):
+                    m.tool_export("qet", str(proj), "bom", str(output))
+            with unittest.mock.patch.object(m, "_run_qet", lambda *a, **k: {
+                    "ok": False, "exit_code": 1, "stderr": "Failed to open project"}):
+                r = m.tool_check("qet", str(proj))
+            self.assertEqual((r["ok"], r["stderr"]), (False, "Failed to open project"))
+
 
 class ReproducibleExport(unittest.TestCase):
     """qet_export's "reproducible" sets SOURCE_DATE_EPOCH for the run."""
@@ -6518,6 +6560,10 @@ class Protocol(unittest.TestCase):
             {"method": "tools/call", "params": {"name": "nonsense"}},
             {"id": 7, "method": "ping"}))), out)
         self.assertEqual([json.loads(x)["id"] for x in out.getvalue().splitlines()], [7])
+        with unittest.mock.patch.object(m, "handle") as run:     # nor is a tool run for one
+            m.serve(io.StringIO('{"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "qet_about"}}\n'),
+                    io.StringIO())
+        run.assert_not_called()
 
     def test_params_of_the_wrong_kind_do_not_end_the_server(self):
         for method, params in (("tools/call", [1]), ("initialize", "x"), ("server/discover", [1]),
@@ -9725,6 +9771,14 @@ class ZippedProjects(unittest.TestCase):
         cls.env.stop()
         cls.tmp.cleanup()
 
+    def test_a_database_project_is_read_too(self):
+        out = self.qet.with_suffix(".qetdb")
+        r = m._run_qet(BINARY, ["--resave", str(self.qet), str(out)], timeout=600)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(out.read_bytes()[:6], b"SQLite")
+        self.assertEqual(m.tool_project_info(str(out))["element_count"],
+                         m.tool_project_info(str(self.qet))["element_count"])
+
     def test_read_tools_answer_as_for_the_qet(self):
         def strip(d):
             return {k: v for k, v in d.items() if k not in ("path", "file")}
@@ -9835,11 +9889,33 @@ class TestLinksThatLeadOut(unittest.TestCase):
                 self.assertEqual((scan["total"], len(scan["unreadable"])), (0, 2))
                 self.assertEqual(m.tool_element_search(str(ws))["indexed"], 0)
             m._ELEMENT_INDEX.clear()
-            env["QET_MCP_ELEMENTS"] = str(ws)       # an installed collection, made of links
-            env["QET_MCP_CACHE_DIR"] = str(Path(d, "cache2"))
-            with mock.patch.dict(os.environ, env):
+            wide = dict(env, QET_MCP_ELEMENTS=str(ws))   # an installed collection, made of links
+            with mock.patch.dict(os.environ, wide):
                 self.assertEqual(m.tool_element_search(str(ws))["indexed"], 1)
+            with mock.patch.dict(os.environ, env):   # not from the index kept in memory,
+                self.assertEqual(m.tool_element_search(str(ws))["indexed"], 0)
+            with mock.patch.dict(os.environ, wide):
+                m.tool_element_search(str(ws))
             m._ELEMENT_INDEX.clear()
+            with mock.patch.dict(os.environ, env):   # nor from the one on disk
+                self.assertEqual(m.tool_element_search(str(ws))["indexed"], 0)
+            m._ELEMENT_INDEX.clear()
+
+    def test_fluidsim_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws, other = Path(d, "ws").resolve(), Path(d, "other.circ").resolve()
+            ws.mkdir()
+            other.write_bytes(b"")
+            (ws / "x.circ").symlink_to(other)
+            with mock.patch.dict(os.environ, {"QET_MCP_WORKSPACE": str(ws), "QET_ENABLE_SCRIPTING": "1",
+                                              "QET_MCP_ALLOW_ANY_PATH": ""}):
+                with self.assertRaisesRegex(ValueError, "leads out"):
+                    m.tool_fluidsim_import("/no/qet", str(ws), str(ws / "o.qet"))
+                # an export that writes a file per folio into a folder
+                (ws / "p.qet").write_text("<project/>")
+                (ws / "01.png").symlink_to(other)
+                with self.assertRaisesRegex(ValueError, "leads out"):
+                    m.tool_export("/no/qet", str(ws / "p.qet"), "png", str(ws))
 
 
 class TestKeepTail(unittest.TestCase):

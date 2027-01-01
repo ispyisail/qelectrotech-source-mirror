@@ -141,12 +141,17 @@ def _is_qetz(path) -> bool:
     return str(path).lower().endswith(".qetz")
 
 
+def _is_saved_first(path) -> bool:
+    """True for a project that is no XML: zipped, or a database (.qetdb)."""
+    return str(path).lower().endswith((".qetz", ".qetdb"))
+
+
 def _as_qet(path, binary: str | None = None) -> Path:
-    """The file the XML tools read for `path`: itself, or for a .qetz the
-    .qet QElectroTech saves from it (made with `binary`, or the configured
+    """The file the XML tools read for `path`: itself, or for a .qetz or
+    .qetdb the .qet QElectroTech saves from it (made with `binary`, or the configured
     one)."""
     p = Path(path).expanduser()
-    if not _is_qetz(p):
+    if not _is_saved_first(p):
         return p
     if not p.is_file():
         raise ValueError(f"no such file: {p}")
@@ -158,7 +163,7 @@ def _as_qet(path, binary: str | None = None) -> Path:
         return cached
     binary = binary or resolve_binary()
     if not binary:
-        raise ValueError(f"{p.name} is a zipped project (.qetz): reading it needs "
+        raise ValueError(f"{p.name} is no .qet file: reading it needs "
                          "QElectroTech; set QET_BINARY")
     folder = Path(tempfile.mkdtemp(prefix="qet-mcp-qetz-"))
     out = folder / (p.stem + ".qet")
@@ -1326,6 +1331,22 @@ def _source_date_epoch(value) -> int:
     return seconds
 
 
+def _refuse_links_out(folder: Path, suffix: str) -> None:
+    """Refuse a folder with a file of this kind that is really elsewhere."""
+    if not folder.is_dir():
+        return
+    for f in sorted(folder.iterdir()):
+        if f.suffix.lower() == "." + suffix and _leads_out(f, folder, workspace_roots()):
+            raise ValueError(f"{f} is a link that leads out of the workspace")
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve() or a.samefile(b)
+    except (OSError, RuntimeError):
+        return False
+
+
 def tool_export(binary: str, project: str, format: str, output: str,
                 timeout: int = 180, reproducible: bool = False,
                 source_date_epoch: int | None = None,
@@ -1338,6 +1359,11 @@ def tool_export(binary: str, project: str, format: str, output: str,
     proj = Path(project).expanduser()
     if not proj.is_file():
         raise ValueError(f"no such project: {proj}")
+    # "overwrite" is for an export made before, not for the drawing itself
+    if _same_file(Path(output).expanduser(), proj):
+        raise ValueError("output must differ from project: the export would replace the project")
+    # These write a file per folio into a folder, and would follow a link
+    _refuse_links_out(Path(output).expanduser(), format)
     # The CLI matches its flags by exact string (cli_export.cpp:828) and takes
     # the project and output as the two positional arguments after the flag
     # (:862, :882). A "--export-bom=out.csv" form is NOT recognised: it fails
@@ -3156,13 +3182,18 @@ def _collection_prefix(root: Path) -> str:
     """What goes before a path relative to root to make it a collection path.
 
     "custom://" for the user collection and "company://" for the company
-    one, as qet-assistant.json names them, with the folder's own place in
-    the collection when root is a folder inside one. Any other directory is
+    one, as qet-assistant.json names them, and "common://" for the installed
+    one, with the folder's own place in the collection when root is a folder
+    inside one. Any other directory is
     taken to be a common collection: that is what qet_edit's elements_dir
     makes of it, so common:// is what places a symbol found there.
     """
     resolved = root.resolve()
-    for scheme, folder in _user_collections().items():
+    known = _user_collections()
+    installed = default_elements_dir()
+    if installed is not None:
+        known["common"] = installed
+    for scheme, folder in known.items():
         try:
             rel = resolved.relative_to(folder.resolve()).as_posix()
         except ValueError:
@@ -3216,7 +3247,13 @@ def _index_collection(root: Path) -> list:
     rebuilt when that changes too.
     """
     key = str(root.resolve())
-    sig = _collection_signature(root)
+    # A link in a folder can lead out of the workspace. An installed
+    # collection may be made of links: those are followed.
+    allowed = workspace_roots()
+    if _within_workspace(root.resolve(), _collection_roots()):
+        allowed = []
+    # an index made with other folders allowed may hold what is not allowed now
+    sig = (*_collection_signature(root), "|".join(sorted(map(str, allowed))))
     prefix = _collection_prefix(root)
     cached = _ELEMENT_INDEX.get(key)
     if cached and cached["sig"] == sig and cached["prefix"] == prefix:
@@ -3227,11 +3264,6 @@ def _index_collection(root: Path) -> list:
         return items
 
     items = []
-    # A link in a folder can lead out of the workspace. An installed
-    # collection may be made of links: those are followed.
-    allowed = workspace_roots()
-    if _within_workspace(root.resolve(), _collection_roots()):
-        allowed = []
     for f in sorted(root.rglob("*.elmt")):
         if _leads_out(f, root, allowed):
             continue
@@ -3542,10 +3574,12 @@ def tool_check(binary: str, project: str, checks: list | None = None,
     # so a reason the launch failed at all has to be carried across
     # explicitly. Without it every check reads "no result came back", which
     # is true and tells nobody why.
-    if result.get("hint"):
+    if result.get("hint") or not got:
         answer["ok"] = False
-        answer["hint"] = result["hint"]
+        answer["hint"] = result.get("hint") or 'the checks could not be run: "stderr" says why'
         answer["exit_code"] = result.get("exit_code")
+        if not got and result.get("stderr"):
+            answer["stderr"] = result["stderr"][-4000:]
     return answer
 
 
@@ -5755,7 +5789,7 @@ def tool_edit(binary: str, project: str, operations: list, output: str,
     if not isinstance(operations, list) or not operations:
         raise ValueError("operations must be a non-empty list")
     out = Path(output).expanduser()
-    if out.resolve() == proj.resolve():
+    if _same_file(out, proj):
         raise ValueError("output must differ from project; this tool does not "
                          "edit a project in place")
 
@@ -5858,6 +5892,9 @@ def tool_fluidsim_import(binary: str, circuit: str, output: str,
     src = Path(circuit).expanduser()
     if not (src.is_file() or src.is_dir()):
         raise ValueError(f"no such circuit or folder: {src}")
+    if src.is_dir():
+        # the import takes every circuit of a folder, and follows links
+        _refuse_links_out(src, "circ")
     out = Path(output).expanduser()
     if out.suffix.lower() != ".qet":
         raise ValueError("output must end in .qet")
@@ -8251,8 +8288,6 @@ _OVERWRITE_OWN_FILE = {"qet_script_install"}
 # no "overwrite" in their schema, and the flag is ignored if sent anyway.
 _NEVER_OVERWRITE = {"qet_live_new_project", "qet_live_save_project", "qet_live_print"}
 
-# qet_edit operations that name a file of their own.
-_DATA_PATH_OPS = {"add_image": "file", "add_pdf_page": "file"}
 
 
 def workspace_roots() -> list:
@@ -8452,6 +8487,25 @@ def _check_path(raw, arg: str, mode: str, roots: list) -> Path:
     return resolved
 
 
+def _check_symbol(symbol: str, arg: str, elements_dir, roots: list) -> str:
+    """A symbol is named by its collection, or by a file: both can lead out."""
+    if not roots or re.match(r"(project\d+\+)?embed://", symbol):
+        return symbol
+    scheme = re.match(r"(common|company|custom|macros)://", symbol)
+    if not scheme:
+        return str(_check_path(symbol, arg, "read", roots + _collection_roots()))
+    # QElectroTech takes the name out wherever it is
+    rest = symbol.replace(scheme[0], "")
+    out = ".." in re.split(r"[/\\]", rest)
+    if not out and scheme[1] == "common" and elements_dir:
+        folder = Path(elements_dir).expanduser().resolve()
+        if not _within_workspace(folder, _collection_roots()):
+            out = _leads_out(folder / rest.lstrip("/"), folder, roots)
+    if out:
+        raise ValueError(f"{arg!r} leads out of its collection: {symbol}")
+    return symbol
+
+
 def enforce_path_policy(tool_name: str, arguments: dict) -> None:
     """Apply the workspace, executable and overwrite policy to one tool call.
 
@@ -8494,9 +8548,17 @@ def enforce_path_policy(tool_name: str, arguments: dict) -> None:
         for i, op in enumerate(arguments.get("operations") or []):
             if not isinstance(op, dict):
                 continue
-            key = _DATA_PATH_OPS.get(op.get("op"))
-            if key and key in op:
-                _check_path(op[key], f"operations[{i}].{key}", "read", roots)
+            for key in ("path", "file"):
+                if key not in op:
+                    continue
+                arg = f"operations[{i}].{key}"
+                # What an earlier operation gave is not known yet
+                if roots and isinstance(op[key], str) and op[key].startswith("$"):
+                    raise ValueError(f"{arg!r} must be a path, not a reference: {op[key]}")
+                if key == "file":
+                    op[key] = str(_check_path(op[key], arg, "read", roots))
+                elif isinstance(op[key], str):
+                    op[key] = _check_symbol(op[key], arg, arguments.get("elements_dir"), roots)
 
 
 # --------------------------------------------------------------------------
@@ -8651,6 +8713,10 @@ def serve(stdin=sys.stdin, stdout=sys.stdout) -> None:
             continue
         # No message may end the server: the requests after it would go
         # unanswered.
+        if isinstance(msg, dict) and "id" not in msg and isinstance(msg.get("method"), str):
+            # A notification is never answered, so no tool is run for one
+            # either: nobody would be told what it did
+            continue
         try:
             reply = handle(msg)
             line = None if reply is None else json.dumps(reply, ensure_ascii=False)
@@ -8659,8 +8725,6 @@ def serve(stdin=sys.stdin, stdout=sys.stdout) -> None:
             if not isinstance(mid, (str, int, float)):
                 mid = None  # lists nested too deep to write are one way here
             line = json.dumps(_err(mid, -32603, f"{type(exc).__name__}: {exc}"), ensure_ascii=False)
-        if isinstance(msg, dict) and "id" not in msg and isinstance(msg.get("method"), str):
-            continue  # a notification, whatever its method: never answered
         if line is not None:
             print(_whole_characters(line), file=stdout, flush=True)
 
