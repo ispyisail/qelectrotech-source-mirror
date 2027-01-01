@@ -10,6 +10,9 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTemporaryDir>
@@ -113,6 +116,57 @@ class tst_clilinksnets : public QObject
 		const QString json = m_dir.filePath(QStringLiteral("nets.json"));
 		QCOMPARE(run({QStringLiteral("--export-nets"), project(), json}).code, 0);
 		QVERIFY(contents(json).trimmed().startsWith('{'));
+	}
+
+		//A contact without a label of its own is named after its device,
+		//not after its symbol, which every contact of that kind shares
+	void netsNameTheDeviceOfAContact()
+	{
+		const QString path = m_dir.filePath(QStringLiteral("contact.qet"));
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		const auto symbol = [](const char *name, const char *link) {
+			return QStringLiteral("<element name=\"%1.elmt\"><definition type=\"element\" link_type=\"%2\" "
+				"width=\"20\" height=\"40\" hotspot_x=\"10\" hotspot_y=\"20\" version=\"0.100\">"
+				"<uuid uuid=\"{00000000-0000-0000-0000-0000000000%3}\"/>"
+				"<names><name lang=\"en\">Symbol %1</name></names>"
+				"<description><line x1=\"0\" y1=\"-10\" x2=\"0\" y2=\"10\"/>"
+				"<terminal x=\"0\" y=\"-20\" orientation=\"n\" name=\"13\" uuid=\"{00000000-0000-0000-0000-000000000101}\"/>"
+				"<terminal x=\"0\" y=\"20\" orientation=\"s\" name=\"14\" uuid=\"{00000000-0000-0000-0000-000000000102}\"/>"
+				"</description></definition></element>")
+				.arg(QLatin1String(name), QLatin1String(link),
+					 QLatin1String(link) == QLatin1String("master") ? QStringLiteral("a1") : QStringLiteral("a2"));
+		};
+		const auto placed = [](const char *name, int number, int x, const QString &rest) {
+			return QStringLiteral("<element type=\"embed://import/%1.elmt\" uuid=\"{00000000-0000-0000-0000-00000000000%2}\" "
+				"x=\"%3\" y=\"100\" z=\"10\" orientation=\"0\">%4</element>")
+				.arg(QLatin1String(name)).arg(number).arg(x).arg(rest);
+		};
+		const QString to = QStringLiteral("<links_uuids><link_uuid uuid=\"{00000000-0000-0000-0000-00000000000%1}\"/></links_uuids>");
+		const QString label = QStringLiteral("<elementInformations><elementInformation name=\"label\" show=\"1\">%1</elementInformation></elementInformations>");
+		const QString text = QStringLiteral("<project version=\"0.100\" title=\"t\"><diagram order=\"1\" cols=\"10\" rows=\"8\"><elements>")
+			+ placed("coil", 1, 100, to.arg(2) + label.arg(QStringLiteral("K1")))
+			+ placed("contact", 2, 200, to.arg(1))
+			+ placed("contact", 3, 300, label.arg(QStringLiteral("K9")))
+			+ QStringLiteral("</elements><conductors>"
+				"<conductor element1=\"{00000000-0000-0000-0000-000000000002}\" terminal1=\"{00000000-0000-0000-0000-000000000101}\" "
+				"element2=\"{00000000-0000-0000-0000-000000000003}\" terminal2=\"{00000000-0000-0000-0000-000000000101}\" num=\"5\"/>"
+				"</conductors></diagram><collection><category name=\"import\"><names><name lang=\"en\">Import</name></names>")
+			+ symbol("coil", "master") + symbol("contact", "slave")
+			+ QStringLiteral("</category></collection></project>");
+		file.write(text.toUtf8());
+		file.close();
+
+		const QString json = m_dir.filePath(QStringLiteral("contact.json"));
+		QCOMPARE(run({QStringLiteral("--export-nets"), path, json}).code, 0);
+		const QJsonArray nets = QJsonDocument::fromJson(contents(json)).object()
+				.value(QStringLiteral("list")).toArray();
+		QCOMPARE(nets.size(), 1);
+		QStringList names;
+		for (const QJsonValue &terminal : nets.first().toObject().value(QStringLiteral("terminals")).toArray())
+			names << terminal.toObject().value(QStringLiteral("element")).toString();
+		names.sort();
+		QCOMPARE(names, QStringList({QStringLiteral("K1"), QStringLiteral("K9")}));
 	}
 };
 

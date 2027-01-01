@@ -146,6 +146,18 @@ QString elementLabel(Element *element)
 	return label.isEmpty() ? element->name() : label;
 }
 
+/// The same, a contact without a label of its own named after the device
+/// it belongs to: the contact 13-14 of QA1 is QA1.
+QString deviceLabel(Element *element)
+{
+	if ((element->linkType() & Element::Slave)
+		&& element->elementInformations()["label"].toString().isEmpty())
+		for (Element *linked : element->linkedElements())
+			if (linked->linkType() & Element::Master)
+				return elementLabel(linked);
+	return elementLabel(element);
+}
+
 /// Pixel rect of a diagram's border + title block (the printable page area).
 QRect diagramRect(Diagram *diagram)
 {
@@ -970,7 +982,7 @@ int exportNets(QETProject &project, const QString &output)
 			seen.insert(t);
 			Element *pe = t->parentElement();
 			QJsonObject to;
-			to["element"]  = pe ? elementLabel(pe) : QString();
+			to["element"]  = pe ? deviceLabel(pe) : QString();
 			to["terminal"] = t->name();
 			to["folio"]    = pe ? folio.value(pe, 0) : 0;
 			terminals.append(to);
