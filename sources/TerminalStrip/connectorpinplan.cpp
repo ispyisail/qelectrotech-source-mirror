@@ -152,7 +152,8 @@ namespace ConnectorPinPlan
 			row.label = plan.name + QLatin1Char(':') + pin;
 			row.symbol = at.symbol;
 			row.xref = RealTerminal::planXref(at.symbol);
-			for (const auto &wire : RealTerminal::wiresOfPin(at.terminal))
+				//The plan draws no cable: a core says which one it is in
+			for (const auto &wire : RealTerminal::wiresOfPin(at.terminal, true))
 				row.wires.append(wire);
 			return row;
 		};

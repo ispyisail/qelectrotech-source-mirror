@@ -1771,10 +1771,12 @@ RealTerminal::SideTargets RealTerminal::ownSideTargets() const
 /**
  * @brief RealTerminal::wiresOfPin
  * @param pin : a terminal of a symbol
+ * @param cores : true to have the cores of cables too, for a plan which
+ * draws no cable: the far end is followed by the cable and its core
  * @return one entry per wire of @p pin which is no core of a cable, as
  * wires() gives them: (what the far end is called, what the wire is made of)
  */
-QVector<QPair<QString, QStringList>> RealTerminal::wiresOfPin(Terminal *pin)
+QVector<QPair<QString, QStringList>> RealTerminal::wiresOfPin(Terminal *pin, bool cores)
 {
 	QVector<QPair<QString, QStringList>> result;
 	if (!pin) {
@@ -1782,11 +1784,20 @@ QVector<QPair<QString, QStringList>> RealTerminal::wiresOfPin(Terminal *pin)
 	}
 	for (const Conductor *conductor : pin->conductors())
 	{
-		if (!isOwnWire(conductor) || !conductor->terminal1 || !conductor->terminal2) {
+		const bool core = cores && conductor->medium() == TerminalData::Electrical
+				&& isCableCore(conductor->ownProperties());
+		if ((!core && !isOwnWire(conductor)) || !conductor->terminal1 || !conductor->terminal2) {
 			continue;
 		}
 		Terminal *far_end = conductor->terminal1 == pin ? conductor->terminal2 : conductor->terminal1;
-		result.append({endDesignation(far_end), definitionOf(conductor)});
+		QString target = endDesignation(far_end);
+		if (core) {
+			const QString cable = conductor->ownProperties().m_cable.trimmed();
+				//: %1 is the far end of a wire, %2 its cable and core: "M1:U1 (W3:RD)"
+			if (!cable.isEmpty())
+				target = target.isEmpty() ? cable : QObject::tr("%1 (%2)").arg(target, cable);
+		}
+		result.append({target, definitionOf(conductor)});
 	}
 	return result;
 }

@@ -20,6 +20,7 @@
 #include "TerminalStrip/GraphicsItem/trueterminalstrip.h"
 #include "TerminalStrip/GraphicsItem/terminalstripitem.h"
 #include "TerminalStrip/connectorpinplan.h"
+#include "TerminalStrip/realterminal.h"
 #include "TerminalStrip/ui/addterminalstripitemdialog.h"
 #include "autoNum/assignvariables.h"
 #include "devicetype/devicetypecheck.h"
@@ -213,6 +214,16 @@ private slots:
 		QCOMPARE(plan.header(), QStringLiteral("XP1\nPlug\nPLUG-6"));
 			//The kind is the one the type says
 		QCOMPARE(ConnectorPinPlan::ofDevice(device).kind, QStringLiteral("Plug"));
+
+			//The plan draws no cable: a core of one says which
+		auto properties = wire->ownProperties();
+		properties.m_cable = QStringLiteral("W3:RD");
+		wire->setProperties(properties);
+		const auto cabled = ConnectorPinPlan::ofDevice(device);
+		QCOMPARE(cabled.rows.at(0).wires.size(), 1);
+		QCOMPARE(cabled.rows.at(0).wires.first().first, QStringLiteral("H1:X1 (W3:RD)"));
+			//A strip draws its cables itself
+		QVERIFY(RealTerminal::wiresOfPin(l1).isEmpty());
 	}
 
 	void aChildNotDrawnIsSpare()

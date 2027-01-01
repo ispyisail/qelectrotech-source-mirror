@@ -226,8 +226,9 @@ class RealTerminal
 			///points of its symbol, 0 for a spare terminal
 		int clampingPointCount() const;
 			///The same for one terminal @p pin of any symbol: the wires
-			///of a pin of a connector drawn as a head with its pins
-		static QVector<QPair<QString, QStringList>> wiresOfPin(Terminal *pin);
+			///of a pin of a connector drawn as a head with its pins,
+			///with @p cores those in a cable too
+		static QVector<QPair<QString, QStringList>> wiresOfPin(Terminal *pin, bool cores = false);
 			///Whether this terminal has a wire of its own at all
 		bool hasWire() const;
 		QColor color() const;
