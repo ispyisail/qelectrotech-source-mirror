@@ -324,6 +324,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_cable_role_from_pins_cb">
+            <property name="text">
+             <string>Recognize a PE wire by the pins it is connected to</string>
+            </property>
+            <property name="toolTip">
+             <string>Checked: a wire whose color, potential type, function and text do not tell what it is, such as a numbered wire, is a PE wire when the pins, terminals and arrows of its potential are named PE. Used to give cable cores by color and role, and to check them. Unchecked: only the wire itself tells.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_cable_cores_clear_cb">
             <property name="text">
              <string>Write cable core colors under the line when texts are in the way</string>

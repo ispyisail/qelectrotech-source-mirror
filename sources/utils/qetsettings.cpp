@@ -957,6 +957,16 @@ namespace QetSettings
 		QSettings().setValue("cable/cores_by_role", by_role);
 	}
 
+	bool cableRoleFromPins()
+	{
+		return QSettings().value("cable/role_from_pins", false).toBool();
+	}
+
+	void setCableRoleFromPins(bool from_pins)
+	{
+		QSettings().setValue("cable/role_from_pins", from_pins);
+	}
+
 	bool cableCoresClearOfTexts()
 	{
 		return QSettings().value("cable/cores_clear_of_texts", false).toBool();

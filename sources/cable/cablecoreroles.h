@@ -57,8 +57,17 @@ namespace CableCoreRoles
 	Role roleOfName(const QString &name);
 		/// The properties of @p conductor, with the potential type it
 		/// takes from its source when the project gives types at the
-		/// source and the wire has none of its own
+		/// source and the wire has none of its own; and, when the setting
+		/// "cable/role_from_pins" is on and the wire's own names say
+		/// nothing, with the potential type PE for a wire its pins make
+		/// protective
 	ConductorProperties properties(Conductor *conductor);
+		/// Whether the pins, terminals and arrows named @p own (at the
+		/// wire's two ends) and @p all (of its whole potential) make it a
+		/// protective wire. Where neutral and earth are joined, a neutral
+		/// wire reaches PE pins too: then its own ends alone tell.
+	bool isProtectiveByPins(const QStringList &own, const QStringList &all);
+
 		/// The IEC 60757 code of a core or wire colour ("gnge" gives
 		/// GNYE), empty when it is none
 	QString code(const QString &colour);

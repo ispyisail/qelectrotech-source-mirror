@@ -103,20 +103,22 @@ class tst_cablecoreroles : public QObject
 	}
 
 	/// A symbol with two terminals, top and bottom
-	static Element *symbol(Diagram *diagram, const QString &label, const QPointF &pos)
+	/// (named @p pin)
+	static Element *symbol(Diagram *diagram, const QString &label, const QPointF &pos,
+						   const QString &pin = QString())
 	{
 		auto *collection = diagram->project()->embeddedElementCollection();
-		const QString name = QStringLiteral("test_two_terminals");
+		const QString name = QStringLiteral("test_two_terminals") + pin;
 		if (!collection->exist(QStringLiteral("import/%1.elmt").arg(name))) {
 			QDomDocument definition;
 			definition.setContent(
 				QString(R"(<definition type="element" link_type="simple" uuid="%1" width="20" height="40" hotspot_x="10" hotspot_y="20">
 <names><name lang="en">Test</name></names>
 <description><line x1="0" y1="-10" x2="0" y2="10"/>
-<terminal x="0" y="-20" orientation="n" uuid="%2"/><terminal x="0" y="20" orientation="s" uuid="%3"/>
+<terminal x="0" y="-20" orientation="n" uuid="%2" name="%4"/><terminal x="0" y="20" orientation="s" uuid="%3" name="%4"/>
 </description></definition>)")
 					.arg(QUuid::createUuid().toString(), QUuid::createUuid().toString(),
-						 QUuid::createUuid().toString()));
+						 QUuid::createUuid().toString(), pin));
 			if (!collection->addElementDefinition(QStringLiteral("import"), name,
 												  definition.documentElement()))
 				return nullptr;
@@ -219,7 +221,11 @@ class tst_cablecoreroles : public QObject
 		CableTypeList::setConfiguredPath(path);
 	}
 
-	void cleanup() { QetSettings::setCableCoresByRole(false); }
+	void cleanup()
+	{
+		QetSettings::setCableCoresByRole(false);
+		QetSettings::setCableRoleFromPins(false);
+	}
 
 		/// The example of #2043: 5G2,5 across L1, L2, L3, PE
 	void assignGivesGreenYellowToPe()
@@ -438,6 +444,52 @@ class tst_cablecoreroles : public QObject
 		Cable *cable = drawFiveG(folio, crossings);
 		QVERIFY(cable);
 		QCOMPARE(coloursGiven(cable, crossings).last(), QStringLiteral("GNYE"));
+	}
+
+		/// Numbered wires, as in a project which numbers every wire: the
+		/// earth wire is known by the terminal X1:PE it goes to
+	void drawingKnowsAnEarthWireByItsPins_data()
+	{
+		QTest::addColumn<bool>("from_pins");
+		QTest::addColumn<QString>("third");
+		QTest::newRow("off, as before") << false << "GY";
+		QTest::newRow("on") << true << "GNYE";
+	}
+	void drawingKnowsAnEarthWireByItsPins()
+	{
+		QFETCH(bool, from_pins);
+		QFETCH(QString, third);
+		QetSettings::setCableCoresByRole(true);
+		QetSettings::setCableRoleFromPins(from_pins);
+		QETProject project;
+		Diagram *folio = project.addNewDiagram();
+		const QList<CableCrossing> crossings = fourWires(folio,
+			{QStringLiteral("10"), QStringLiteral("11"), QStringLiteral("12"), QStringLiteral("13")});
+		QCOMPARE(crossings.size(), 4);
+			//The third goes on to a pin PE
+		Element *socket = symbol(folio, QStringLiteral("-XS1"), QPointF(180, 500), QStringLiteral("PE"));
+		QVERIFY(socket);
+		folio->addItem(new Conductor(crossings.at(2).conductor->terminal2, socket->terminals().value(0)));
+		Cable *cable = drawFiveG(folio, crossings);
+		QVERIFY(cable);
+		const QStringList given = coloursGiven(cable, crossings);
+		QCOMPARE(given.at(2), third);
+		QCOMPARE(given.count(QStringLiteral("GNYE")), from_pins ? 1 : 0);
+	}
+
+		/// Neutral and earth joined at the main board: both potentials are
+		/// one, and only the ends of a wire tell which it is
+	void earthByPins()
+	{
+		const QStringList none;
+		QVERIFY(CableCoreRoles::isProtectiveByPins({"1", "PE"}, {"1", "PE", "2"}));
+		QVERIFY(CableCoreRoles::isProtectiveByPins({"1", "2"}, {"1", "2", "PE", "PE1"}));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"1", "2"}, {"1", "2"}));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins(none, none));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"N", "4"}, {"N", "4", "PE"}));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"3", "4"}, {"3", "4", "N", "PE"}));
+		QVERIFY(CableCoreRoles::isProtectiveByPins({"PE", "4"}, {"PE", "4", "N"}));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"PE", "L1"}, {"PE", "L1"}));
 	}
 
 		/// A spare is handed out only when nothing else is left

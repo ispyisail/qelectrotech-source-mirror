@@ -303,6 +303,14 @@ namespace QetSettings
 	bool cableCoresByRole();
 	void setCableCoresByRole(bool by_role);
 
+	/**
+		Whether a wire whose own names do not tell is a protective wire
+		when its pins, terminals and arrows are named PE
+		(CableCoreRoles::isProtectiveByPins()). Off by default.
+	*/
+	bool cableRoleFromPins();
+	void setCableRoleFromPins(bool from_pins);
+
 		// Whether the core colours of a cable go under its line when texts
 		// are in the way above it. Off by default.
 	bool cableCoresClearOfTexts();

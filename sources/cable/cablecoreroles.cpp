@@ -21,7 +21,11 @@
 #include "conductorproperties.h"
 #include "diagram.h"
 #include "qetgraphicsitem/conductor.h"
+#include "qetgraphicsitem/element.h"
+#include "qetgraphicsitem/terminal.h"
+#include "qetinformation.h"
 #include "qetproject.h"
+#include "utils/qetsettings.h"
 
 #include <QCoreApplication>
 #include <QRegularExpression>
@@ -30,6 +34,19 @@ namespace {
 	const QString protective_code = QStringLiteral("GNYE");
 	const QString neutral_code = QStringLiteral("BU");
 
+		/// What the end of a wire is called: its pin, and for a terminal
+		/// (X1:PE) or an arrow to another folio (PE) its own name
+	QStringList namesOf(const Terminal *terminal)
+	{
+		if (!terminal) return {};
+		QStringList names{terminal->baseName()};
+		const Element *element = terminal->parentElement();
+		if (element && (element->linkType() & (Element::Terminale | Element::AllReport)))
+			names << element->elementInformations()
+					 .value(QETInformation::ELMT_LABEL).toString()
+					 .section(QLatin1Char(':'), -1);
+		return names;
+	}
 }
 
 CableCoreRoles::Role CableCoreRoles::roleOfName(const QString &text)
@@ -59,7 +76,31 @@ ConductorProperties CableCoreRoles::properties(Conductor *conductor)
 	QETProject *project = diagram ? diagram->project() : nullptr;
 	if (project && project->potentialTypes().mode() == PotentialTypes::Mode::AtSource)
 		found.m_potential_type = project->derivedPotentialType(conductor->uuid());
+	if (QetSettings::cableRoleFromPins() && role(found) == Role::Unknown) {
+		const QStringList own = namesOf(conductor->terminal1)
+								+ namesOf(conductor->terminal2);
+		QStringList all = own;
+		for (const Conductor *wire : conductor->relatedPotentialConductors())
+			all << namesOf(wire->terminal1) << namesOf(wire->terminal2);
+		if (isProtectiveByPins(own, all))
+			found.m_potential_type = QStringLiteral("PE");
+	}
 	return found;
+}
+
+bool CableCoreRoles::isProtectiveByPins(const QStringList &own,
+										const QStringList &all)
+{
+	const auto protective = [](const QStringList &names) {
+		bool found = false;
+		for (const QString &name : names) {
+			const Role role = roleOfName(name);
+			if (role == Role::Neutral || role == Role::Other) return false;
+			found = found || role == Role::Protective;
+		}
+		return found;
+	};
+	return protective(own) || protective(all);
 }
 
 QString CableCoreRoles::code(const QString &colour)
