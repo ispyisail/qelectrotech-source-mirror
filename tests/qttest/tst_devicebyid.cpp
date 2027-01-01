@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "qetapptest.h"
+#include "ui/contactdevicedialog.h"
+#include "utils/qetsettings.h"
 
 #include <ElementsCollection/elementslocation.h>
 #include <ElementsCollection/xmlelementcollection.h>
@@ -22,6 +24,7 @@
 #include <QCompleter>
 #include <QDialog>
 #include <QDomDocument>
+#include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -30,6 +33,7 @@
 #include <QSqlQuery>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QUndoStack>
 #include <QVBoxLayout>
@@ -373,6 +377,44 @@ class tst_devicebyid : public QObject
 		emit completer->activated(completer->currentCompletion());
 		QTRY_COMPARE(plant.contact->linkedElements(), QList<Element *>({plant.k1_cp1}));
 		QCOMPARE(plant.project.undoStack()->count(), 1);
+	}
+
+		/// Asked as the contact is placed: OK links it in one step, Cancel
+		/// leaves it. Only with the setting, and not for a PLC channel
+	void askedWhenPlaced()
+	{
+		Plant plant;
+		QVERIFY(!ContactDeviceDialog::asksFor(plant.contact));
+		QetSettings::setAskDevicePlacingContact(true);
+		const auto off = qScopeGuard(
+					[]() {QetSettings::setAskDevicePlacingContact(false);});
+		QVERIFY(ContactDeviceDialog::asksFor(plant.contact));
+		QVERIFY(!ContactDeviceDialog::asksFor(plant.k2));
+		const QString channel = define(
+					plant.project, QStringLiteral("channel"), QStringLiteral("slave"),
+					QStringLiteral("plc"));
+		Element *point = place(plant.first, channel, QPointF(300, 300));
+		QCOMPARE(point->elementData().m_slave_type, ElementData::PLCSlave);
+		QVERIFY(!ContactDeviceDialog::asksFor(point));
+
+		const auto askAndPress = [&plant](QDialogButtonBox::StandardButton button) {
+			QTimer::singleShot(0, qApp, [button]() {
+				QWidget *dialog = QApplication::activeModalWidget();
+				QVERIFY(dialog);
+				type(dialog, QStringLiteral("K2"));
+				if (!dialog->isVisible()) return;
+				QTest::mouseClick(dialog->findChild<QDialogButtonBox *>()
+								  ->button(button), Qt::LeftButton);
+			});
+			ContactDeviceDialog::askFor(plant.contact);
+		};
+		askAndPress(QDialogButtonBox::Cancel);
+		QVERIFY(plant.contact->isFree());
+		QCOMPARE(plant.project.undoStack()->count(), 0);
+		askAndPress(QDialogButtonBox::Ok);
+		QCOMPARE(plant.contact->linkedElements(), QList<Element *>({plant.k2}));
+		QCOMPARE(plant.project.undoStack()->count(), 1);
+		QVERIFY(!ContactDeviceDialog::asksFor(plant.contact));
 	}
 
 	void typedInTheWindow()

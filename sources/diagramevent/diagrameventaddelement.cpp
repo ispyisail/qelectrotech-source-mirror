@@ -19,6 +19,7 @@
 #include "../projectcheck/contactdirection.h"
 #include "../projectcheck/designationside.h"
 #include "../devicetype/devicetypeplacement.h"
+#include "../ui/contactdevicedialog.h"
 #include "../ui/devicetypechooser.h"
 #include "../ui/placelabelpartdialog.h"
 #include "../ui/signalnamedialog.h"
@@ -586,6 +587,15 @@ void DiagramEventAddElement::addElement()
 			if (placed) SignalNameDialog::askFor(placed, view);
 		});
 	}
+		//A contact: the device it belongs to
+	else if (!m_placed && ContactDeviceDialog::asksFor(element))
+	{
+		QPointer<Element> placed = element;
+		QWidget *view = m_diagram->views().value(0);
+		QTimer::singleShot(0, element, [placed, view]() {
+			if (placed) ContactDeviceDialog::askFor(placed, view);
+		});
+	}
 		//A master placed in a project following the device types: which
 		//type is it? Asked once the placing is pushed (DeviceTypeChooser).
 		//Then, when asked for, how to go on with the parts of its type
@@ -810,6 +820,16 @@ void DiagramEventAddElement::addElements(const QList<QPointF> &positions)
 		QTimer::singleShot(0, added.first(), [placed, view]() {
 			for (const QPointer<Element> &report : placed)
 				if (report) SignalNameDialog::askFor(report, view);
+		});
+	}
+		//Contacts in a row: they may belong to several devices
+	else if (ContactDeviceDialog::asksFor(added.first()))
+	{
+		const QList<QPointer<Element>> placed(added.cbegin(), added.cend());
+		QWidget *view = m_diagram->views().value(0);
+		QTimer::singleShot(0, added.first(), [placed, view]() {
+			for (const QPointer<Element> &contact : placed)
+				if (contact) ContactDeviceDialog::askFor(contact, view);
 		});
 	}
 }

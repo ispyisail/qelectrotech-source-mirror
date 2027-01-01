@@ -323,6 +323,8 @@ set(QET_SRC_FILES
   ${QET_DIR}/sources/ui/placelabelpartdialog.cpp
   ${QET_DIR}/sources/ui/signalnamedialog.h
   ${QET_DIR}/sources/ui/signalnamedialog.cpp
+  ${QET_DIR}/sources/ui/contactdevicedialog.cpp
+  ${QET_DIR}/sources/ui/contactdevicedialog.h
   ${QET_DIR}/sources/ui/devicetypechangedialog.h
   ${QET_DIR}/sources/ui/devicetypechangedialog.cpp
   ${QET_DIR}/sources/ui/parttypesdialog.h

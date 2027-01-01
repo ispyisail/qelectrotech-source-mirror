@@ -1249,6 +1249,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_ask_contact_device_cb">
+            <property name="text">
+             <string>Ask the device when a contact is placed</string>
+            </property>
+            <property name="toolTip">
+             <string>As soon as a contact is placed, the ID of the device it belongs to is asked, with the devices of the project to choose from. Cancel leaves the contact without a device. Unchecked, it is given later, in the properties of the contact.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_renumber_devices_cb">
             <property name="text">
              <string>Show Numbering &gt; Renumber devices...</string>
@@ -3223,6 +3233,7 @@
   <tabstop>m_strip_size_of_parts_cb</tabstop>
   <tabstop>m_ask_signal_name_cb</tabstop>
   <tabstop>m_drawn_wire_join_cb</tabstop>
+  <tabstop>m_ask_contact_device_cb</tabstop>
   <tabstop>m_renumber_devices_cb</tabstop>
   <tabstop>m_ask_unknown_part_cb</tabstop>
   <tabstop>m_terminals_placed_with_sides_cb</tabstop>

@@ -121,6 +121,8 @@ namespace {
 			false, false, false, true},
 		{"diagrameditor/drawn_wire_joins_wire",
 			false, false, false, true},
+		{"diagrameditor/ask_device_placing_contact",
+			false, false, false, true},
 		{"diagrameditor/renumber_devices_by_label",
 			false, false, false, true},
 		{"diagrameditor/ask_unknown_part",

@@ -563,6 +563,18 @@ namespace QetSettings
 		settings.setValue("diagrameditor/drawn_wire_joins_wire", join);
 	}
 
+	bool askDevicePlacingContact()
+	{
+		QSettings settings;
+		return settings.value("diagrameditor/ask_device_placing_contact", false).toBool();
+	}
+
+	void setAskDevicePlacingContact(bool ask)
+	{
+		QSettings settings;
+		settings.setValue("diagrameditor/ask_device_placing_contact", ask);
+	}
+
 	bool renumberDevicesByLabel()
 	{
 		QSettings settings;

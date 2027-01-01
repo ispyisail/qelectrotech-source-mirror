@@ -120,6 +120,9 @@ namespace QetSettings
 		// others). Off by default.
 	bool refuseReservedSigns();
 	void setRefuseReservedSigns(bool refuse);
+		// The ID of its device is asked as soon as a contact is placed
+	bool askDevicePlacingContact();
+	void setAskDevicePlacingContact(bool ask);
 		// A wire let go on another wire branches off there, and the end of a
 		// wire gives way to the terminal under it
 	bool drawnWireJoinsWire();
