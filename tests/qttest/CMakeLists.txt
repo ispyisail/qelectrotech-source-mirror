@@ -532,7 +532,7 @@ set_tests_properties(tst_handlersize PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=off
 target_include_directories(tst_handlersize PRIVATE ${QET_DIR}/sources)
 target_link_libraries(tst_handlersize PRIVATE Qt::Test Qt::Widgets)
 
-# The Add and Tape measure menus draw no radio button in front of their
+# The Add menus draw no radio button in front of their
 # tools; the toolbar buttons still show the tool in use.
 add_executable(tst_toolmenu tst_toolmenu.cpp)
 add_test(NAME tst_toolmenu COMMAND tst_toolmenu)
@@ -947,6 +947,9 @@ qet_add_app_test(tst_assistantinfopaths tst_assistantinfopaths.cpp)
 # checked changes, one undo step, saved with the cell and drawn.
 qet_add_app_test(tst_titleblockbulkformat tst_titleblockbulkformat.cpp)
 
+# A title block cell can wrap a long text instead of shrinking it (#2347).
+qet_add_app_test(tst_titleblockwrap tst_titleblockwrap.cpp)
+
 # %T in a report or cross reference formula is the target folio's title.
 qet_add_app_test(tst_reportfoliotitle tst_reportfoliotitle.cpp)
 qet_add_app_test(tst_reportendpoint tst_reportendpoint.cpp)
@@ -1275,6 +1278,9 @@ qet_add_app_test(tst_cablecopy tst_cablecopy.cpp)
 # mark it stands under, without the cable being moved first.
 qet_add_app_test(tst_cableorphan tst_cableorphan.cpp)
 
+# The colors a project gives its cable texts and terminal strip labels.
+qet_add_app_test(tst_textcolors tst_textcolors.cpp)
+
 # The default font of one text of a cable, each of the five having one of its
 # own on the "Texte" page; what an installation picked before they were set
 # apart still reaches all five.
@@ -1539,6 +1545,28 @@ add_test(NAME tst_scriptheader COMMAND tst_scriptheader)
 set_tests_properties(tst_scriptheader PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 target_include_directories(tst_scriptheader PRIVATE ${QET_DIR}/sources)
 target_link_libraries(tst_scriptheader PRIVATE Qt::Test Qt::Widgets)
+
+# The MCP server, "qelectrotech --mcp": tst_mcpserver plays the QElectroTech
+# it starts itself, tst_mcpprogram runs the real one.
+add_executable(
+  tst_mcpserver
+  tst_mcpserver.cpp
+  ${QET_DIR}/sources/mcp/mcp.qrc
+  ${QET_DIR}/sources/mcp/mcpserver.cpp
+  ${QET_DIR}/sources/mcp/mcpworkspace.cpp)
+add_test(NAME tst_mcpserver COMMAND tst_mcpserver)
+target_include_directories(tst_mcpserver PRIVATE ${QET_DIR}/sources)
+target_link_libraries(tst_mcpserver PRIVATE Qt::Test Qt::Network)
+
+if(QET_HAS_SCRIPTING)
+  add_executable(tst_mcpprogram tst_mcpprogram.cpp)
+  add_dependencies(tst_mcpprogram qelectrotech)
+  add_test(NAME tst_mcpprogram COMMAND tst_mcpprogram)
+  target_compile_definitions(tst_mcpprogram PRIVATE
+    QET_PROGRAM="$<TARGET_FILE:qelectrotech>"
+    QET_SOURCE="${QET_DIR}")
+  target_link_libraries(tst_mcpprogram PRIVATE Qt::Test)
+endif()
 
 # QETSql::execReadOnly() -- read-only enforcement for every project-database
 # query, including the ones a .qet file carries. Compiles sqlreadonly.cpp

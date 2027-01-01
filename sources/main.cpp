@@ -15,10 +15,14 @@
 	You should have received a copy of the GNU General Public License
 	along with QElectroTech.  If not, see <http://www.gnu.org/licenses/>.
 */
-#include "mcpspike.h"
 #include "cli_export.h"
 #ifdef QET_HAS_SCRIPTING
 #include "scripting/qetscripting.h"
+#if QT_CONFIG(process)
+#define QET_HAS_MCP
+#include "mcp/mcpserver.h"
+#include "mcp/mcpworker.h"
+#endif
 #endif
 #include "logging/eventloopwatchdog.h"
 #include "logging/qetlogger.h"
@@ -97,6 +101,18 @@ void qetLogMessageHandler(QtMsgType type,
 	QetLogger::instance().handleMessage(type, context, msg);
 }
 
+/// True for the options that say where QElectroTech's folders are
+static bool isFolderOption(const QString &arg)
+{
+	static const QStringList folder_options {
+		QStringLiteral("--common-elements-dir="), QStringLiteral("--common-tbt-dir="),
+		QStringLiteral("--config-dir="), QStringLiteral("--data-dir="),
+		QStringLiteral("--lang-dir=")};
+	for (const QString &option : folder_options)
+		if (arg.startsWith(option)) return true;
+	return false;
+}
+
 /**
 	@brief main
 	Main function of QElectroTech
@@ -116,17 +132,9 @@ void qetLogMessageHandler(QtMsgType type,
 static QStringList headlessArguments(const QStringList &args)
 {
 	QETApp::applyDirectoryArguments(QETArguments(args.mid(1)));
-	static const QStringList folder_options {
-		QStringLiteral("--common-elements-dir="), QStringLiteral("--common-tbt-dir="),
-		QStringLiteral("--config-dir="), QStringLiteral("--data-dir="),
-		QStringLiteral("--lang-dir=")};
 	QStringList kept;
-	for (const QString &arg : args) {
-		bool folder = false;
-		for (const QString &option : folder_options)
-			folder = folder || arg.startsWith(option);
-		if (!folder) kept << arg;
-	}
+	for (const QString &arg : args)
+		if (!isFolderOption(arg)) kept << arg;
 	return kept;
 }
 
@@ -161,6 +169,7 @@ static void installHeadlessMessageHandler()
 	// systems give none. Binary mode gives both streams the same line
 	// ending on every system, for the JSON of --info, the messages of the
 	// exports and what a script logs.
+	_setmode(_fileno(stdin), _O_BINARY);
 	_setmode(_fileno(stdout), _O_BINARY);
 	_setmode(_fileno(stderr), _O_BINARY);
 #endif
@@ -236,21 +245,56 @@ int main(int argc, char **argv)
 		QStringList raw_args;
 		for (int i = 0; i < argc; ++i)
 			raw_args << QString::fromLocal8Bit(argv[i]);
-		if (raw_args.contains("--mcp") || raw_args.contains("--mcp-worker")) {
+		// The MCP server for AI assistants, and the process it starts to
+		// open projects in (see McpServer). Before the exports, and before
+		// SingleApplication: it never talks to an open window by accident.
+		if (raw_args.contains(QStringLiteral("--mcp"))) {
+#ifndef QET_HAS_MCP
+			fprintf(stderr, "--mcp needs a QElectroTech built with the "
+					"Qt Qml module and with QProcess.\n");
+			return 1;
+#else
 			installHeadlessMessageHandler();
-#ifdef Q_OS_WIN
-			_setmode(_fileno(stdin), _O_BINARY);
+			QCoreApplication mcp_app(argc, argv);
+			const QStringList args = mcp_app.arguments().mid(1);
+			QETApp::applyDirectoryArguments(QETArguments(args));
+			McpServer::Options options;
+			options.program = QCoreApplication::applicationFilePath();
+			// Some packages look for these in the working directory first.
+			// Here that is the user's project folder, and an "elements" in it
+			// is not the installed collection: look beside the program, and
+			// tell the programs the server starts what was found.
+			const QString working_dir = QDir::currentPath();
+			QDir::setCurrent(QCoreApplication::applicationDirPath());
+			options.collection =
+					QDir(QETApp::commonElementsDir()).absolutePath();
+			const QString title_blocks =
+					QDir(QETApp::commonTitleBlockTemplatesDir()).absolutePath();
+			QDir::setCurrent(working_dir);
+			const QString elements_option =
+					QStringLiteral("--common-elements-dir=");
+			const QString title_blocks_option =
+					QStringLiteral("--common-tbt-dir=");
+			options.arguments << elements_option + options.collection
+							  << title_blocks_option + title_blocks;
+			for (const QString &arg : args)
+				if (isFolderOption(arg) && !arg.startsWith(elements_option)
+				    && !arg.startsWith(title_blocks_option))
+					options.arguments << arg;
+			return McpServer(options).exec();
 #endif
-			if (raw_args.contains("--mcp")) {
-				QCoreApplication front_app(argc, argv);
-				return McpSpike::front();
-			}
+		}
+#ifdef QET_HAS_MCP
+		if (raw_args.contains(QStringLiteral("--mcp-worker"))) {
+			installHeadlessMessageHandler();
 			QApplication worker_app(argc, argv);
+			headlessArguments(worker_app.arguments());
 			QETProject::setBackupEnabled(false);
 			ProjectLock::setHeadless(true);
 			QET::QetMessageBox::setNonInteractive(true);
-			return McpSpike::worker();
+			return McpWorker::exec();
 		}
+#endif
 		if (CLIExport::isExportRequest(raw_args)) {
 			installHeadlessMessageHandler();
 			QApplication export_app(argc, argv);

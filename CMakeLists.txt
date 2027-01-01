@@ -229,14 +229,21 @@ if(EMSCRIPTEN)
 endif()
 if(DEFINED QT_FEATURE_process AND NOT QT_FEATURE_process)
     # No QProcess in this Qt (WebAssembly): the imports that run a Python
-    # program are left out, and their File menu entries with them.
+    # program are left out, and their File menu entries with them, and
+    # the MCP server, which starts a second QElectroTech.
     list(REMOVE_ITEM QET_SRC_FILES
         ${QET_DIR}/sources/import/eplanproject/eplanprojectimportdialog.cpp
         ${QET_DIR}/sources/import/eplanproject/eplanprojectimportdialog.h
         ${QET_DIR}/sources/import/fluidsim/fluidsimimport.cpp
         ${QET_DIR}/sources/import/fluidsim/fluidsimimport.h
         ${QET_DIR}/sources/import/splan/splanimportdialog.cpp
-        ${QET_DIR}/sources/import/splan/splanimportdialog.h)
+        ${QET_DIR}/sources/import/splan/splanimportdialog.h
+        ${QET_DIR}/sources/mcp/mcpserver.cpp
+        ${QET_DIR}/sources/mcp/mcpserver.h
+        ${QET_DIR}/sources/mcp/mcpworker.cpp
+        ${QET_DIR}/sources/mcp/mcpworker.h
+        ${QET_DIR}/sources/mcp/mcpworkspace.cpp
+        ${QET_DIR}/sources/mcp/mcpworkspace.h)
 endif()
 add_library(
     ${PROJECT_NAME}_objects
@@ -245,6 +252,7 @@ add_library(
     ${QET_SRC_FILES}
     ${QET_DIR}/qelectrotech.qrc
     ${QET_DIR}/ico/icon-themes.qrc
+    ${QET_DIR}/sources/mcp/mcp.qrc
 )
 # The definitions above are set for this whole directory; a test target
 # lives in tests/ and gets them from here, through the library.
@@ -540,13 +548,13 @@ install(DIRECTORY templates   DESTINATION ${QET_DATA_PATH})
 # <prefix>/mcp -> <prefix>/bin.
 install(PROGRAMS misc/qet-mcp/qet_mcp.py DESTINATION ${QET_DATA_PATH}mcp)
 install(FILES misc/qet-mcp/README.md misc/qet-mcp/drawing-guide.md DESTINATION ${QET_DATA_PATH}mcp)
-# The EPLAN import program (File > Import EPLAN project), run with Python 3:
+# The EPLAN import program (File > Import > Import EPLAN project), run with Python 3:
 # the dialog finds it in <data>/eplan_import/eplan_zw1, and it finds the MCP
 # module beside it in <data>/mcp.
 install(DIRECTORY tools/eplan_import DESTINATION ${QET_DATA_PATH}
         PATTERN "tests" EXCLUDE
         PATTERN "__pycache__" EXCLUDE)
-# The FluidSIM import (File > Import FluidSIM circuit) is a Python 3 program
+# The FluidSIM import (File > Import > Import FluidSIM circuit) is a Python 3 program
 # that writes the project through this QElectroTech and the MCP server above;
 # it finds both from <data>/fluidsim_import.
 install(FILES

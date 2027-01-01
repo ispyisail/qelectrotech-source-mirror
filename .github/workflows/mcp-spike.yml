@@ -92,7 +92,23 @@ jobs:
             ..
           ninja -j"$NPROC"
 
+      - name: Unit tests of the server
+        if: ${{ !cancelled() }}
+        shell: msys2 {0}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd "$GITHUB_WORKSPACE/build"
+          cmake -DPACKAGE_TESTS=ON . > /dev/null && ninja tst_mcpserver tst_mcpprogram || exit 1
+          bad=0
+          for t in tst_mcpserver tst_mcpprogram; do
+            timeout 300 "$(find tests -name "$t.exe" | head -1)" -o "$t.txt,txt" || bad=1
+            grep -v "^PASS" "$t.txt"; grep -c "^PASS" "$t.txt"
+          done
+          exit $bad
+
       - name: Check
+        if: ${{ !cancelled() }}
         shell: msys2 {0}
         run: |
           cd "$GITHUB_WORKSPACE"
@@ -192,7 +208,16 @@ jobs:
           QET_SOURCE_DIR: ${{ github.workspace }}
         run: ./02-build-qet.sh
 
+      - name: Unit tests of the server
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -DPACKAGE_TESTS=ON build-macos-homebrew > /dev/null
+          cmake --build build-macos-homebrew --target tst_mcpserver tst_mcpprogram
+          cd build-macos-homebrew/tests
+          ctest -R tst_mcp --output-on-failure --timeout 300
+
       - name: Check
+        if: ${{ !cancelled() }}
         run: |
           APP=$(find / -name "[qQ][eE]lectro[tT]ech.app" -maxdepth 9 -not -path "/System/*" 2>/dev/null | head -1)
           echo "$APP"; ls "$APP/Contents/MacOS"
