@@ -39,6 +39,7 @@
 #include "qetgraphicsitem/conductor.h"
 #include "qetgraphicsitem/element.h"
 #include "qetgraphicsitem/structureboxitem.h"
+#include "qetgraphicsitem/conductor.h"
 #include "qetgraphicsitem/terminal.h"
 #include "qfilenameedit.h"
 #include "qetgraphicsitem/terminalelement.h"
@@ -132,6 +133,7 @@ class tst_partplacement : public QObject
 		void joiningAsksForTheNumber();
 		void bothSettingsKeepThePlants();
 		void everySymbolToFinishIsShown();
+		void threePhasesAreWiredAtOnce();
 		void contactReadsTheOtherWayRound();
 		void ordersAddUpTheParts();
 		void partOnThePanel();
@@ -154,15 +156,15 @@ class tst_partplacement : public QObject
 namespace
 {
 	void writeSymbol(const QString &name, const QString &link, const QString &kinds, int terminals,
-					 bool top = false)
+					 int tops = 0)
 	{
 		QString drawn;
 		for (int i = 0 ; i < terminals ; ++i)
 			drawn += QStringLiteral("<terminal x=\"%1\" y=\"20\" orientation=\"s\" uuid=\"%2\" name=\"t%3\"/>")
 					.arg(i * 10).arg(QUuid::createUuid().toString()).arg(i);
-		if (top)
-			drawn += QStringLiteral("<terminal x=\"0\" y=\"-20\" orientation=\"n\" uuid=\"%1\" name=\"top\"/>")
-					.arg(QUuid::createUuid().toString());
+		for (int i = 0 ; i < tops ; ++i)
+			drawn += QStringLiteral("<terminal x=\"%1\" y=\"-20\" orientation=\"n\" uuid=\"%2\" name=\"top%3\"/>")
+					.arg(i * 10).arg(QUuid::createUuid().toString()).arg(i);
 		QFile file(QETApp::customElementsDir() + QLatin1Char('/') + name + QStringLiteral(".elmt"));
 		QVERIFY(file.open(QIODevice::WriteOnly));
 		file.write(QStringLiteral(
@@ -230,7 +232,8 @@ void tst_partplacement::initTestCase()
 	writeSymbol(QStringLiteral("pp_one"), QStringLiteral("simple"), QString(), 1);
 	writeSymbol(QStringLiteral("pp_through"), QStringLiteral("terminal"),
 				QStringLiteral("<kindInformations><kindInformation name=\"type\">generic</kindInformation>"
-							   "<kindInformation name=\"function\">generic</kindInformation></kindInformations>"), 1, true);
+							   "<kindInformation name=\"function\">generic</kindInformation></kindInformations>"), 1, 1);
+	writeSymbol(QStringLiteral("pp_poles"), QStringLiteral("simple"), QString(), 3, 3);
 	writeSymbol(QStringLiteral("pp_box"), QStringLiteral("simple"), QString(), 4);
 		//The contact is listed before the coil, with as many pins
 	saveType(QStringLiteral("PP-CONTACTOR"),
@@ -1874,6 +1877,30 @@ void tst_partplacement::everySymbolToFinishIsShown()
 	strip->actions().at(2)->trigger();
 	QCOMPARE(folio->selectedItems().size(), 1);
 	QVERIFY(folio->selectedItems().first() != static_cast<const QGraphicsItem *>(shown));
+}
+
+	/// A three pole symbol put under another one gets its three wires at
+	/// once, pole to pole, and one undo takes symbol and wires away
+void tst_partplacement::threePhasesAreWiredAtOnce()
+{
+	Diagram *folio = QetAppTest::diagram();
+	QVERIFY(folio->project()->autoConductor());
+	for (const QPointF &pos : {QPointF(200, 100), QPointF(200, 300)}) {
+		QetAppTest::view()->startElementPlacement(
+					ElementsLocation(QStringLiteral("custom://pp_poles.elmt")), QPointF(100, 100));
+		click(folio, pos);
+		folio->clearEventInterface();
+	}
+	QCOMPARE(placed(folio).size(), 2);
+	const QList<Conductor *> wires = folio->conductors();
+	QCOMPARE(wires.size(), 3);
+	for (Conductor *wire : wires) {
+		QVERIFY(wire->terminal1->parentElement() != wire->terminal2->parentElement());
+		QCOMPARE(wire->terminal1->dockConductor().x(), wire->terminal2->dockConductor().x());
+	}
+	folio->undoStack().undo();
+	QCOMPARE(placed(folio).size(), 1);
+	QVERIFY(folio->conductors().isEmpty());
 }
 
 	/// The numbers of a contact swapped by hand: 14 13 is still the

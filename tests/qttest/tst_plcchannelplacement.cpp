@@ -23,6 +23,7 @@
 #include "plc/plcchannelplacement.h"
 #include "properties/elementdata.h"
 #include "qetapp.h"
+#include "qetgraphicsitem/dynamicelementtextitem.h"
 #include "qetapptest.h"
 #include "qetgraphicsitem/element.h"
 #include "qetproject.h"
@@ -192,6 +193,43 @@ private slots:
 		QVERIFY(!second->elements().contains(channel));
 		second->undoStack().redo();
 		QCOMPARE(slaveAt(a1, 1), channel);
+	}
+
+		/// Texts of the symbol show the address and the function of its
+		/// entry, and follow when the card changes them
+	void theSymbolShowsAddressAndFunction()
+	{
+		QETProject project;
+		Diagram *diagram = project.addNewDiagram();
+		Element *a1 = card(project, diagram);
+		QVERIFY(a1);
+		QETApp::registerProject(&project);
+		const auto registered = qScopeGuard([&project]() {QETApp::unregisterProject(&project);});
+		diagram->setEventInterface(PlcChannelPlacement::begin(
+			a1, 1, location(project, QStringLiteral("point")), diagram, {300, 300}));
+		click(diagram, {300, 300});
+		Element *channel = slaveAt(a1, 1);
+		QVERIFY(channel);
+		const auto text = [channel](const QString &key) {
+			auto *item = new DynamicElementTextItem(channel);
+			item->setTextFrom(DynamicElementTextItem::ElementInfo);
+			item->setInfoName(key);
+			channel->addDynamicTextItem(item);
+			return item;
+		};
+		DynamicElementTextItem *address = text(QStringLiteral("plc_address"));
+		DynamicElementTextItem *function = text(QStringLiteral("plc_function"));
+		QCOMPARE(address->toPlainText(), QStringLiteral("I0.1"));
+		QCOMPARE(function->toPlainText(), QStringLiteral("F2"));
+
+		ElementData data = a1->elementData();
+		auto plc = data.plcMasterData();
+		plc.ios[1].address = QStringLiteral("I4.6");
+		plc.ios[1].functionText = QStringLiteral("Motor 7 in auto");
+		data.setPlcMasterData(plc);
+		a1->setElementData(data);
+		QTRY_COMPARE(address->toPlainText(), QStringLiteral("I4.6"));
+		QTRY_COMPARE(function->toPlainText(), QStringLiteral("Motor 7 in auto"));
 	}
 
 		/// One after the other: the next free entry follows, until the

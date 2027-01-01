@@ -8,6 +8,7 @@
 #include "qetapptest.h"
 #include "qetgraphicsitem/conductor.h"
 #include "qetgraphicsitem/crossrefitem.h"
+#include "qetgraphicsitem/dynamicelementtextitem.h"
 #include "qetgraphicsitem/element.h"
 #include "qetgraphicsitem/terminal.h"
 #include "qetproject.h"
@@ -177,6 +178,24 @@ class tst_sheetandcablebasics : public QObject
 		QCOMPARE(folio->conductors().first()->properties().m_wire_section, QStringLiteral("2.5"));
 		QCOMPARE(back.cables().size(), 1);
 		QCOMPARE(back.cables().first()->length(), QStringLiteral("12"));
+	}
+
+	void aTextShowsThePartNumber()
+	{
+		QETProject project;
+		Diagram *folio = project.addNewDiagram();
+		Element *element = place(folio, define(project, QStringLiteral("simple")), QPointF(100, 100));
+		QVERIFY(element);
+		auto *text = new DynamicElementTextItem(element);
+		text->setTextFrom(DynamicElementTextItem::ElementInfo);
+		text->setInfoName(QStringLiteral("manufacturer_reference"));
+		element->addDynamicTextItem(text);
+		DiagramContext info = element->elementInformations();
+		for (const char *number : {"100-C23KF10", "100-C30KF10"}) {
+			info.addValue(QStringLiteral("manufacturer_reference"), QLatin1String(number));
+			element->setElementInformations(info);
+			QCOMPARE(text->toPlainText(), QLatin1String(number));
+		}
 	}
 
 	void theNextFreeCoreIsTheLowestOne()
