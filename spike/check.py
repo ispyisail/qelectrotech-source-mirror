@@ -61,16 +61,16 @@ for fmt in ("pdf", "png", "svg", "dxf", "bom", "info"):
 r, t = c.call("qet_export", project=name, format="bom", output=os.path.join(ws, "\u0141 out.bom")); say("already exists" in str(r), "nothing is overwritten unasked", r)
 r, t = c.call("qet_query", project=os.path.join(other, "secret.qet")); say("outside the workspace" in str(r), "another folder is refused", r)
 link = os.path.join(ws, "link")
-if NT: subprocess.run(["cmd", "/c", "mklink", "/J", link, other], check=True, capture_output=True)
+if NT: subprocess.run(["cmd", "/c", "mklink", "/J", link.replace("/", "\\"), other.replace("/", "\\")], check=True, capture_output=True)
 else: os.symlink(other, link)
 for f in ("secret.qet",): r, t = c.call("qet_query", project=os.path.join(link, f)); say("outside the workspace" in str(r), "and through a link", r)
 r, t = c.call("qet_export", project=name, format="bom", output=os.path.join(link, "new.csv")); say("outside the workspace" in str(r) and not os.path.exists(os.path.join(other, "new.csv")), "and for writing", r)
 if NT and not os.path.exists("Q:\\"):
-    subprocess.run(["subst", "Q:", ws], check=True)
+    subprocess.run(["subst", "Q:", ws.replace("/", "\\")], check=True)
     r, t = c.call("qet_query", project="Q:\\741.qet", sql=N); say(r.get("ok") is True, "a project on a mapped drive", r)
     subprocess.run(["subst", "Q:", "/D"])
 if NT:
-    short = subprocess.run(["cmd", "/c", "for", "%I", "in", "(" + ws + ")", "do", "@echo", "%~sI"], capture_output=True, text=True).stdout.strip()
+    short = subprocess.run(["cmd", "/c", "for", "%I", "in", "(" + ws.replace("/", "\\") + ")", "do", "@echo", "%~sI"], capture_output=True, text=True).stdout.strip()
     r, t = c.call("qet_query", project=os.path.join(short, "741.qet"), sql=N); say(r.get("ok") is True, "a short 8.3 name", (short, r))
 r, t = c.call("qet_live_status"); say("electrotech" in str(r).lower(), "live mode says why it is not there", r)
 endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT COUNT(*) AS n FROM n"
