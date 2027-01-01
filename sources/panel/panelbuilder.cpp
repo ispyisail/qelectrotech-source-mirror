@@ -30,12 +30,14 @@
 #include "../TerminalStrip/terminalstrip.h"
 #include "../diagram.h"
 #include "../diagramcontext.h"
+#include "../duplicatelabels.h"
 #include "../factory/elementfactory.h"
 #include "../qet.h"
 #include "../qetapp.h"
 #include "../qetinformation.h"
 #include "../qetgraphicsitem/element.h"
 #include "../qetgraphicsitem/qetshapeitem.h"
+#include "../qetgraphicsitem/terminal.h"
 #include "../qetproject.h"
 #include "../qetversion.h"
 #include "../undocommand/addgraphicsobjectcommand.h"
@@ -431,6 +433,38 @@ QList<PanelBuilder::Candidate> PanelBuilder::candidates(Diagram *diagram)
 			if (further) --names[c.label];
 			return further;
 		});
+			// the symbols of one device, each with its part: the control
+			// pins of a plug beside its power pins. They draw other pins
+			// of one type, so they are one device and not two with one
+			// label. The one placed stays, else the first
+		const auto pins = [](const Candidate &c) {
+			QSet<QString> names;
+			for (const Terminal *terminal : c.element->terminals())
+				if (!terminal->baseName().isEmpty()) names << terminal->baseName();
+			return names;
+		};
+		const auto isPlaced = [&](const Candidate &c) {
+			return placedIds.contains(c.element->uuid());
+		};
+		QList<Candidate> kept;
+		for (const Candidate &c : std::as_const(out)) {
+			const QSet<QString> own = pins(c);
+			const auto same = [&](const Candidate &o) {
+				if (own.isEmpty() || o.label != c.label) return false;
+				for (const QString &key : {QETInformation::ELMT_DEVICE_TYPE,
+						QETInformation::ELMT_MANUFACTURER_REF})
+					if (said(c, key).isEmpty() || said(o, key) != said(c, key)) return false;
+					// the place may be that of a structure box round one of them
+				if (DuplicateLabels::place(o.element) != DuplicateLabels::place(c.element)) return false;
+				const QSet<QString> other = pins(o);
+				return !other.isEmpty() && !other.intersects(own);
+			};
+			const auto it = names.value(c.label) < 2 ? kept.end()
+					: std::find_if(kept.begin(), kept.end(), same);
+			if (it == kept.end()) kept << c;
+			else if (isPlaced(c) && !isPlaced(*it)) *it = c;
+		}
+		out = kept;
 		for (auto &candidate : out)
 			if (names.value(candidate.label) > 1)
 				candidate.placed = placedIds.contains(candidate.element->uuid());

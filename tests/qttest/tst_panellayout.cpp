@@ -45,6 +45,7 @@
 #include "diagramevent/diagrameventplacepaneldevices.h"
 #include "duplicatelabels.h"
 #include "utils/qetsettings.h"
+#include "qetgraphicsitem/structureboxitem.h"
 #include "qetgraphicsitem/conductor.h"
 #include "qetgraphicsitem/element.h"
 #include "qetgraphicsitem/qetshapeitem.h"
@@ -1254,6 +1255,76 @@ private slots:
 			QCOMPARE(clashes(), before);
 			project()->undoStack()->undo();
 		}
+	}
+
+		// a plug drawn in two symbols, its power pins and a control pin, each
+		// with the part: one device, also once it is placed
+	void oneDeviceInSeveralSymbols()
+	{
+		const bool previous_sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {PanelFootprint::setEnabled(previous_sync);});
+		auto *plate = surface();
+		auto *schematic = project()->addNewDiagram();
+		const auto draw = [&](const QString &label, const QString &pin, const QString &place, int x) -> Element * {
+			const QString file = QStringLiteral("plug_") + pin;
+			auto *collection = project()->embeddedElementCollection();
+			if (!collection->exist(QStringLiteral("import/%1.elmt").arg(file))) {
+				QDomDocument definition;
+				definition.setContent(QString(R"(<definition type="element" link_type="simple" uuid="%1" width="20" height="40" hotspot_x="10" hotspot_y="20">
+<names><name lang="en">Plug</name></names>
+<description><terminal x="0" y="20" orientation="s" name="%2" uuid="%3"/></description></definition>)")
+						.arg(QUuid::createUuid().toString(), pin, QUuid::createUuid().toString()));
+				if (!collection->addElementDefinition(QStringLiteral("import"), file, definition.documentElement()))
+					return nullptr;
+			}
+			int state = 0;
+			auto *e = ElementFactory::Instance()->createElement(
+					ElementsLocation(QStringLiteral("embed://import/%1.elmt").arg(file), project()),
+					nullptr, &state);
+			if (state || !e) return nullptr;
+			schematic->addItem(e);
+			e->setPos(x, 20);
+			auto info = e->elementInformations();
+			info.addValue(QETInformation::ELMT_LABEL, label);
+			info.addValue(QETInformation::ELMT_DEVICE_TYPE, "PLUG");
+			info.addValue(QETInformation::ELMT_MANUFACTURER_REF, "56P");
+			info.addValue(QETInformation::ELMT_LOCATION, place);
+			info.addValue(QETInformation::ELMT_WIDTH, "30");
+			info.addValue(QETInformation::ELMT_HEIGHT, "47");
+			e->setElementInformations(info);
+			return e;
+		};
+		const auto named = [&](const QString &label) {
+			QList<PanelBuilder::Candidate> out;
+			for (const auto &c : PanelBuilder::candidates(m_folio))
+				if (c.label == label) out << c;
+			return out;
+		};
+		auto *first = draw("SP1", "C1", "", 20);
+		auto *power = draw("SP1", "L1", "", 60);
+		QVERIFY(first && power);
+		QVERIFY(draw("SP2", "C1", "", 100) && draw("SP2", "C1", "", 140));    // the same pin: two
+		QVERIFY(draw("SP3", "C1", "A", 180) && draw("SP3", "L1", "B", 220));  // two places: two
+			// the place of one from the box round it, the other says it: one
+		QVERIFY(draw("SP4", "C1", "", 400) && draw("SP4", "L1", "C", 600));
+		auto *box = new StructureBoxItem(QPointF(370, -20), QPointF(430, 60));
+		box->setLocation(QStringLiteral("C"));
+		schematic->addItem(box);
+		PanelFootprint::setEnabled(true);
+		QCOMPARE(named("SP4").size(), 1);
+		QCOMPARE(named("SP1").size(), 1);
+		QCOMPARE(named("SP1").first().element, first);
+		QCOMPARE(named("SP2").size(), 2);
+		QCOMPARE(named("SP3").size(), 2);
+
+			// placed by the other symbol: that one is the device
+		auto of_power = named("SP1");
+		of_power.first().element = power;
+		QCOMPARE(PanelBuilder::placeDevices(plate, of_power), 1);
+		QCOMPARE(named("SP1").size(), 1);
+		QVERIFY(named("SP1").first().placed);
+		QCOMPARE(named("SP1").first().element, power);
+		project()->undoStack()->undo();
 	}
 
 		// with the setting a strip is as large as the parts of its
