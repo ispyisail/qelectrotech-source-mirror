@@ -42,6 +42,8 @@
 #include "diagramcontext.h"
 #include "factory/elementfactory.h"
 #include "factory/propertieseditorfactory.h"
+#include "diagramevent/diagrameventplacepaneldevices.h"
+#include "utils/qetsettings.h"
 #include "qetgraphicsitem/conductor.h"
 #include "qetgraphicsitem/element.h"
 #include "qetgraphicsitem/qetshapeitem.h"
@@ -2445,6 +2447,144 @@ private slots:
 			// the height that differed was typed
 		QCOMPARE(typed->elementInformations().value(QStringLiteral("height")).toString(), QString("80"));
 		QVERIFY(!typed->elementInformations().contains(QStringLiteral("height_mm")));
+	}
+
+		// the devices follow the pointer in turn, as RSWire's do: on the rail
+		// and edge to edge, until the last one or a right click
+	void devicesPlacedOneByOne()
+	{
+		const bool previous = PanelSnap::enabled(), previous_sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {
+			m_folio->clearEventInterface();
+			PanelSnap::setEnabled(previous);
+			PanelFootprint::setEnabled(previous_sync);
+			QetSettings::setPlacePanelDevicesByHand(false);
+		});
+		QVERIFY(!QetSettings::placePanelDevicesByHand());    // off by default
+		PanelSnap::setEnabled(true);
+		PanelFootprint::setEnabled(true);
+		auto *plate = surface();
+		const QRectF p = plate->mapToScene(plate->rect()).boundingRect();
+		const double k = PanelLayout(plate).mmPerUnit();
+		auto *rail = PanelBuilder::addProfile(plate, PanelData::defaults(PanelData::DinRail), true, 500, 35, 403);
+		const double middle = rail->mapToScene(rail->rect()).boundingRect().center().y();
+		auto *schematic = m_folio->project()->addNewDiagram();
+		const QStringList labels{"HP1", "HP2", "HP3", "HP4"};
+		for (const QString &label : labels) {
+			auto *source = symbol(schematic, label, QPointF(20 + 60 * labels.indexOf(label), 20));
+			QVERIFY(source);
+			auto info = source->elementInformations();
+			if (label != "HP4") {
+				info.addValue(QETInformation::ELMT_WIDTH, "45");
+				info.addValue(QETInformation::ELMT_HEIGHT, "90");
+				info.addValue(QETInformation::ELMT_RAIL_AXIS, "30");
+			}
+			source->setElementInformations(info);
+		}
+		const auto candidates = [&] {
+			QList<PanelBuilder::Candidate> out;
+			for (const auto &c : PanelBuilder::candidates(m_folio))
+				if (labels.contains(c.label)) out << c;
+			return out;
+		};
+		const auto placed = [&] {
+			QStringList out;
+			for (const auto &c : candidates())
+				if (c.placed) out << c.label;
+			return out;
+		};
+		const auto click = [&](const QPointF &at, Qt::MouseButton button = Qt::LeftButton) {
+			QGraphicsSceneMouseEvent event(QEvent::GraphicsSceneMousePress);
+			event.setScenePos(at);
+			event.setButton(button);
+			event.setButtons(button);
+			QCoreApplication::sendEvent(m_folio, &event);
+		};
+
+			// started by the button of the dialog, there with the setting
+		QetSettings::setPlacePanelDevicesByHand(true);
+		auto *editor = QetAppTest::editor();
+		editor->currentProjectView()->showDiagram(m_folio);
+		auto *menu = editor->findChild<PanelMenu *>(QStringLiteral("cabinet_layout_menu"));
+		auto *action = menu ? menu->findChild<QAction *>(QStringLiteral("panel_place_devices")) : nullptr;
+		QVERIFY(action);
+			// only the last one has a plant and a location
+		auto place = candidates().last().element->elementInformations();
+		place.addValue(QETInformation::ELMT_PLANT, "Plant7");
+		place.addValue(QETInformation::ELMT_LOCATION, "Door");
+		candidates().last().element->setElementInformations(place);
+		bool pressed = false;
+		QStringList filtered;
+		QTimer::singleShot(0, menu, [&] {
+			auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			auto *table = dialog->findChild<QTableWidget *>();
+			for (int i = 0; i < table->rowCount(); ++i)
+				table->item(i, 0)->setCheckState(
+						labels.contains(table->item(i, 0)->text()) && table->item(i, 0)->text() != "HP4"
+						? Qt::Checked : Qt::Unchecked);
+			if (auto *filter = dialog->findChild<QLineEdit *>(QStringLiteral("place_filter_le"))) {
+				const auto listed = [&](const QString &wanted) {
+					filter->setText(wanted);
+					QStringList out;
+					for (int i = 0; i < table->rowCount(); ++i)
+						if (!table->isRowHidden(i)) out << table->item(i, 0)->text();
+					return out.join(QLatin1Char(' '));
+				};
+				filtered << listed("hp3") << listed("H*2") << listed("plant7") << listed("DOOR");
+				listed("HP");
+			}
+			auto *button = dialog->findChild<QPushButton *>(QStringLiteral("place_one_by_one_btn"));
+			pressed = button;
+			if (button) button->click();
+			else dialog->reject();
+		});
+		action->trigger();
+		QVERIFY(pressed);
+		QCOMPARE(filtered, (QStringList{"HP3", "HP2", "HP4", "HP4"}));
+		QVERIFY(m_folio->eventInterfaceIsRunning());
+
+		const int before = m_folio->undoStack().index();
+		click(p.topLeft() - QPointF(15, 15));    // beside the surface: nothing
+		QCOMPARE(placed(), QStringList());
+			// its rail axis on the rail: its top 30 mm above the middle
+		click(QPointF(p.left() + 100, middle + 15 / k + 4));
+		QCOMPARE(placed(), QStringList{"HP1"});
+		const auto devices = [&] {return PanelLayout(plate).devices();};
+		QCOMPARE(devices().size(), 1);
+		const QRectF first = PanelLayout::deviceRect(devices().first().element, k);
+		QVERIFY(near(first.top(), middle - 30 / k));
+			// the next one beside it, a little too far to the right
+		click(QPointF(first.right() + 22.5 / k + 4, middle + 15 / k));
+		QCOMPARE(placed(), (QStringList{"HP1", "HP2"}));
+		bool beside = false;
+		for (const auto &d : devices())
+			beside |= near(PanelLayout::deviceRect(d.element, k).left(), first.right());
+		QVERIFY(beside);
+		QCOMPARE(m_folio->undoStack().index(), before + 2);    // a step for each
+		click(p.center(), Qt::RightButton);
+		QTRY_VERIFY(!m_folio->eventInterfaceIsRunning());
+		QCOMPARE(placed().size(), 2);
+			// taken off the layout: on the list again
+		m_folio->undoStack().undo();
+		QCOMPARE(placed(), QStringList{"HP1"});
+
+			// the last one ends it; one without a size never starts
+		QList<PanelBuilder::Candidate> left;
+		for (const auto &c : candidates())
+			if (!c.placed) left << c;
+		QCOMPARE(left.size(), 3);
+		auto *tool = new DiagramEventPlacePanelDevices(m_folio, {left.last()});
+		QVERIFY(!tool->isRunning());
+		delete tool;
+		tool = new DiagramEventPlacePanelDevices(m_folio, left);
+		m_folio->setEventInterface(tool);
+		QCOMPARE(tool->current(), QString("HP2"));
+		click(p.topLeft() + QPointF(60, 60));
+		QCOMPARE(tool->current(), QString("HP3"));
+		click(p.topLeft() + QPointF(200, 60));
+		QTRY_VERIFY(!m_folio->eventInterfaceIsRunning());
+		QCOMPARE(placed().size(), 3);
 	}
 
 	void dragSnapsToNeighboursAndRail()

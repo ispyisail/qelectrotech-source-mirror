@@ -176,6 +176,22 @@ bool isScrewed(Element *device)
 			&& std::none_of(patterns.cbegin(), patterns.cend(), [](const PanelPattern &p) {return p.din_rail;});
 }
 
+	/// what stays on the surface of @p layout while @p moved is dragged
+PanelSnap::Surface surfaceOf(const PanelLayout &layout, Element *moved)
+{
+	PanelSnap::Surface s;
+	s.rect = layout.sceneRect();
+	for (const PanelProfile &p : layout.profiles()) {
+		if (p.data.role != PanelData::DinRail || !p.shape) continue;
+		const QRectF r = p.shape->mapToScene(p.shape->rect().normalized()).boundingRect();
+		if (r.width() >= r.height()) s.rails << r;
+	}
+	for (const PanelDevice &d : layout.devices())
+		if (d.element && d.element != moved && !d.element->isSelected())
+			s.neighbours << PanelLayout::deviceRect(d.element, layout.mmPerUnit());
+	return s;
+}
+
 	/// keeps in @p best the smaller of two moves within @p reach
 void nearer(double move, double reach, double *best, bool *found)
 {
@@ -203,6 +219,27 @@ void PanelSnap::begin(QGraphicsItem *item)
 		s_item = item;
 		s_diagram = device->diagram();
 		s_surfaces = surfacesFor(device);
+	}
+}
+
+void PanelSnap::begin(Diagram *diagram, const QSizeF &size_mm,
+					  double axis_mm, Element *source)
+{
+	end();
+	if (!enabled() || !diagram) return;
+	s_diagram = diagram;
+	const bool screwed = source && isScrewed(source);
+	for (QetShapeItem *plate : PanelLayout::surfaces(diagram)) {
+		const PanelLayout layout(plate);
+		const double k = layout.mmPerUnit();
+		if (k <= 0) continue;
+		Surface s = surfaceOf(layout, nullptr);
+		s.device = QRectF(QPointF(), size_mm / k);
+		s.takes_rail = !screwed;
+		const double axis = axis_mm / k;
+		s.axis = axis > 0 && axis < s.device.height()
+				? axis : s.device.center().y();
+		s_surfaces << s;
 	}
 }
 
@@ -243,22 +280,13 @@ QList<PanelSnap::Surface> PanelSnap::surfacesFor(Element *device)
 		const PanelLayout layout(plate);
 		const double k = layout.mmPerUnit();
 		if (k <= 0) continue;
-		Surface s;
-		s.rect = layout.sceneRect();
+		Surface s = surfaceOf(layout, device);
 		s.device = PanelLayout::deviceRect(device, k).translated(-device->scenePos());
 		s.takes_rail = upright && !screwed;
 		s.axis = s.device.center().y();
 		const double axis = axis_mm / k;
 		if (axis > 0 && axis < s.device.height())
 			s.axis = turn.m22() > 0 ? s.device.top() + axis : s.device.bottom() - axis;
-		for (const PanelProfile &p : layout.profiles()) {
-			if (p.data.role != PanelData::DinRail || !p.shape) continue;
-			const QRectF r = p.shape->mapToScene(p.shape->rect().normalized()).boundingRect();
-			if (r.width() >= r.height()) s.rails << r;
-		}
-		for (const PanelDevice &d : layout.devices())
-			if (d.element && d.element != device && !d.element->isSelected())
-				s.neighbours << PanelLayout::deviceRect(d.element, k);
 		out << s;
 	}
 	return out;

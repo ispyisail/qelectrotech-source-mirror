@@ -515,6 +515,18 @@ namespace QetSettings
 		settings.setValue("diagrameditor/strip_plan_own_sheet", own);
 	}
 
+	bool placePanelDevicesByHand()
+	{
+		QSettings settings;
+		return settings.value("diagrameditor/place_panel_devices_by_hand", false).toBool();
+	}
+
+	void setPlacePanelDevicesByHand(bool by_hand)
+	{
+		QSettings settings;
+		settings.setValue("diagrameditor/place_panel_devices_by_hand", by_hand);
+	}
+
 	bool renumberDevicesByLabel()
 	{
 		QSettings settings;

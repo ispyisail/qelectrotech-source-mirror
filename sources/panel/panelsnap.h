@@ -22,8 +22,10 @@
 #include <QList>
 #include <QPointF>
 #include <QRectF>
+#include <QSizeF>
 
 class Element;
+class Diagram;
 class QGraphicsItem;
 
 /**
@@ -50,6 +52,12 @@ class PanelSnap
 			/// a drag of @p item starts: ready when the setting is on and
 			/// @p item is a device on a folio with a mounting surface
 		static void begin(QGraphicsItem *item);
+			/// the same for a device that is not on @p diagram yet, whose
+			/// position is its top left corner: @p size_mm large, its rail
+			/// axis @p axis_mm below its top, 0 when it has none.
+			/// @p source is the device of the schematic
+		static void begin(Diagram *diagram, const QSizeF &size_mm,
+						  double axis_mm, Element *source);
 			/// @return true when the item dragged to @p expected stops at an
 			/// edge or on a rail; @p pos is then its position. What nothing
 			/// holds stays on the grid.

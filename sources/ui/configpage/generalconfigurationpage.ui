@@ -1209,6 +1209,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_place_panel_devices_by_hand_cb">
+            <property name="text">
+             <string>Cabinet layout: offer the devices at the pointer, one by one</string>
+            </property>
+            <property name="toolTip">
+             <string>&quot;Place devices from the schematic&quot; gets a second button: each checked device follows the pointer in turn, and a click puts it on the mounting surface. Escape or a right click stops; the devices left stay in the list. The list can be filtered by label, plant or location</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_renumber_devices_cb">
             <property name="text">
              <string>Show Numbering &gt; Renumber devices...</string>
@@ -3179,6 +3189,7 @@
   <tabstop>m_strip_cable_details_cb</tabstop>
   <tabstop>m_strip_plan_height_cb</tabstop>
   <tabstop>m_strip_plan_own_sheet_cb</tabstop>
+  <tabstop>m_place_panel_devices_by_hand_cb</tabstop>
   <tabstop>m_renumber_devices_cb</tabstop>
   <tabstop>m_ask_unknown_part_cb</tabstop>
   <tabstop>m_terminals_placed_with_sides_cb</tabstop>

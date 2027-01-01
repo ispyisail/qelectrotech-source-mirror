@@ -18,6 +18,7 @@
 #ifndef PANELMENU_H
 #define PANELMENU_H
 
+#include "panelbuilder.h"
 #include "paneldata.h"
 
 #include <QMenu>
@@ -64,6 +65,7 @@ class PanelMenu : public QMenu
 		void insertCutout();
 		void insertKeepout();
 		void placeDevices();
+		void startPlacing(Diagram *d, const QList<PanelBuilder::Candidate> &devices);
 		void placeTerminalStrips();
 		void toggleHoleView(bool on);
 		void refreshHoleView();

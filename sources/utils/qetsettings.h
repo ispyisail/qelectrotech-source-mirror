@@ -120,6 +120,10 @@ namespace QetSettings
 		// others). Off by default.
 	bool refuseReservedSigns();
 	void setRefuseReservedSigns(bool refuse);
+		// "Place devices from the schematic" can also offer the devices
+		// one by one at the pointer
+	bool placePanelDevicesByHand();
+	void setPlacePanelDevicesByHand(bool by_hand);
 		// Whether a project can have a format, a title block and a plant
 		// of its own for the sheets of its terminal plans. Off by default.
 	bool stripPlanOwnSheet();

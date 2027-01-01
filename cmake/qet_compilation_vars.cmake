@@ -633,6 +633,8 @@ set(QET_SRC_FILES
   ${QET_DIR}/sources/diagramevent/diagrameventaddshape.h
   ${QET_DIR}/sources/diagramevent/diagrameventadddimension.cpp
   ${QET_DIR}/sources/diagramevent/diagrameventadddimension.h
+  ${QET_DIR}/sources/diagramevent/diagrameventplacepaneldevices.cpp
+  ${QET_DIR}/sources/diagramevent/diagrameventplacepaneldevices.h
   ${QET_DIR}/sources/diagramevent/diagrameventaddcabinetlayoutreference.cpp
   ${QET_DIR}/sources/diagramevent/diagrameventaddcabinetlayoutreference.h
   ${QET_DIR}/sources/diagramevent/diagrameventfillet.cpp

@@ -139,6 +139,11 @@ class PanelBuilder
 		static int placeDevices(QetShapeItem *surface, const QList<Candidate> &devices,
 								QStringList *report = nullptr);
 
+			/// one device with a size onto @p surface, its top left corner at
+			/// @p pos; a child of @p parent, else one undo step
+		static Element *placeDevice(QetShapeItem *surface, const Candidate &device,
+									const QPointF &pos, QUndoCommand *parent = nullptr);
+
 			/// the width of each terminal of @p strip as its terminal strip
 			/// editor knows it, the reference width where it has none
 		static QList<double> terminalWidths(TerminalStrip *strip);

@@ -435,6 +435,31 @@ int PanelBuilder::moveSizesToParts(Diagram *diagram, const QList<Candidate> &dev
 	return int(changes.size());
 }
 
+Element *PanelBuilder::placeDevice(QetShapeItem *surface, const Candidate &c,
+								   const QPointF &pos, QUndoCommand *parent)
+{
+	auto *d = surface ? qobject_cast<Diagram *>(surface->scene()) : nullptr;
+	if (!d || !d->project() || c.width_mm <= 0 || c.height_mm <= 0) return nullptr;
+	const double k = PanelLayout(surface).mmPerUnit();
+	const bool sync = PanelFootprint::enabled();
+	QDomDocument doc;
+	const QDomElement patterns = c.element
+			? c.element->location().xml().firstChildElement(QStringLiteral("drillingpatterns"))
+			: QDomElement();
+	const QDomElement def = deviceDefinition(doc, c.label, c.label, c.width_mm, c.height_mm,
+											 c.depth_mm, k, c.label, patterns);
+	if (sync && c.element) {
+		auto article = c.element->elementInformations();
+		article.addValue("width_mm", QString::number(c.width_mm, 'g', 12));
+		article.addValue("height_mm", QString::number(c.height_mm, 'g', 12));
+		article.addValue("panel_mm_per_unit", QString::number(k, 'g', 12));
+		PanelFootprint::describeArticle(def, article);
+	}
+	auto *view = addDevice(d, def, c.label, pos, parent);
+	if (view && sync && c.element) PanelFootprint::bind(view, c.element);
+	return view;
+}
+
 int PanelBuilder::placeDevices(QetShapeItem *surface, const QList<Candidate> &devices, QStringList *report)
 {
 	auto *d = surface ? qobject_cast<Diagram *>(surface->scene()) : nullptr;
@@ -442,7 +467,6 @@ int PanelBuilder::placeDevices(QetShapeItem *surface, const QList<Candidate> &de
 	const PanelLayout layout(surface);
 	const double k = layout.mmPerUnit();
 	const QRectF plate = layout.sceneRect();
-	const bool sync = PanelFootprint::enabled();
 	QList<Rail> rails = railsOf(layout);
 	QPointF free_pos = plate.topLeft() + QPointF(20 / k, 20 / k);
 	double free_row_h = 0;
@@ -456,19 +480,6 @@ int PanelBuilder::placeDevices(QetShapeItem *surface, const QList<Candidate> &de
 		if (c.width_mm > layout.widthMm() || c.height_mm > layout.heightMm()) {
 			too_big << QStringLiteral("%1 (%2 x %3 mm)").arg(c.label, num(c.width_mm), num(c.height_mm));
 			continue;
-		}
-		QDomDocument doc;
-		const QDomElement patterns = c.element
-				? c.element->location().xml().firstChildElement(QStringLiteral("drillingpatterns"))
-				: QDomElement();
-		const QDomElement def = deviceDefinition(doc, c.label, c.label, c.width_mm, c.height_mm,
-												 c.depth_mm, k, c.label, patterns);
-		if (sync && c.element) {
-			auto article = c.element->elementInformations();
-			article.addValue("width_mm", QString::number(c.width_mm, 'g', 12));
-			article.addValue("height_mm", QString::number(c.height_mm, 'g', 12));
-			article.addValue("panel_mm_per_unit", QString::number(k, 'g', 12));
-			PanelFootprint::describeArticle(def, article);
 		}
 		const double ws = c.width_mm / k, hs = c.height_mm / k;
 		QPointF pos;
@@ -484,10 +495,7 @@ int PanelBuilder::placeDevices(QetShapeItem *surface, const QList<Candidate> &de
 		} else if (centred && c.rail_axis_mm > 0) {
 			axis_unused << c.label;
 		}
-		if (auto *view = addDevice(d, def, c.label, pos, macro)) {
-			if (sync) PanelFootprint::bind(view, c.element);
-			++created;
-		}
+		if (placeDevice(surface, c, pos, macro)) ++created;
 	}
 	if (created) d->undoStack().push(macro);
 	else delete macro;

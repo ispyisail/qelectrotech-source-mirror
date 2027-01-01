@@ -26,13 +26,16 @@
 #include "panelwiring.h"
 #include "../TerminalStrip/terminalstrip.h"
 #include "../diagram.h"
+#include "../diagramevent/diagrameventplacepaneldevices.h"
 #include "../diagramview.h"
 #include "../projectview.h"
 #include "../qetdiagrameditor.h"
 #include "../qetgraphicsitem/element.h"
 #include "../qetgraphicsitem/qetshapeitem.h"
+#include "../qetinformation.h"
 #include "../qetproject.h"
 #include "../undocommand/changeelementinformationcommand.h"
+#include "../utils/qetsettings.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -52,6 +55,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSet>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -82,6 +86,30 @@ QDialogButtonBox *okCancel(QDialog *dialog)
 	QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
 	QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 	return buttons;
+}
+
+	/// @p wanted is in the label, the plant or the location of @p device;
+	/// a * in it stands for any text. Plant and location are those of its
+	/// folio when it has none of its own
+bool matches(Element *device, const QString &wanted)
+{
+	if (wanted.isEmpty()) return true;
+	const auto info = device->elementInformations();
+	QString plant = info.value(QETInformation::ELMT_PLANT).toString();
+	QString location = info.value(QETInformation::ELMT_LOCATION).toString();
+	if (const Diagram *folio = device->diagram()) {
+		if (plant.isEmpty()) plant = folio->border_and_titleblock.plant();
+		if (location.isEmpty()) location = folio->border_and_titleblock.locmach();
+	}
+	const QRegularExpression text(
+			wanted.contains(QLatin1Char('*'))
+				? QRegularExpression::wildcardToRegularExpression(
+						wanted, QRegularExpression::NonPathWildcardConversion)
+				: QRegularExpression::escape(wanted),
+			QRegularExpression::CaseInsensitiveOption);
+	for (const QString &s : {device->actualLabel(), plant, location})
+		if (text.match(s).hasMatch()) return true;
+	return false;
 }
 
 double cellNumber(QTableWidget *table, int row, int column)
@@ -718,7 +746,31 @@ void PanelMenu::placeDevices()
 	hint->setWordWrap(true);
 	auto *buttons = okCancel(&dialog);
 	buttons->button(QDialogButtonBox::Ok)->setText(tr("Place"));
+	bool by_hand = false;
+	if (QetSettings::placePanelDevicesByHand()) {
+		auto *one_by_one = buttons->addButton(tr("Place one by one"),
+											  QDialogButtonBox::ActionRole);
+		one_by_one->setObjectName(QStringLiteral("place_one_by_one_btn"));
+		one_by_one->setToolTip(tr("Each checked device follows the pointer in turn: click where "
+								  "it goes. Escape or a right click stops"));
+		connect(one_by_one, &QPushButton::clicked, &dialog, [&] {
+			by_hand = true;
+			dialog.accept();
+		});
+	}
 	auto *box = new QVBoxLayout(&dialog);
+	if (QetSettings::placePanelDevicesByHand()) {
+		auto *filter = new QLineEdit(&dialog);
+		filter->setObjectName(QStringLiteral("place_filter_le"));
+		filter->setPlaceholderText(tr("Filter by label, plant or location"));
+		filter->setClearButtonEnabled(true);
+		filter->setToolTip(tr("* stands for any text. Only the devices listed are placed"));
+		connect(filter, &QLineEdit::textChanged, &dialog, [&](const QString &wanted) {
+			for (int i = 0; i < list.size(); ++i)
+				table->setRowHidden(i, !matches(list.at(i).element, wanted.trimmed()));
+		});
+		box->addWidget(filter);
+	}
 	box->addWidget(table, 1);
 	box->addWidget(differing);
 	box->addWidget(unreadable);
@@ -729,16 +781,45 @@ void PanelMenu::placeDevices()
 
 	QList<PanelBuilder::Candidate> chosen;
 	for (int i = 0; i < list.size(); ++i) {
-		if (table->item(i, 0)->checkState() != Qt::Checked) continue;
+		if (table->item(i, 0)->checkState() != Qt::Checked || table->isRowHidden(i)) continue;
 		PanelBuilder::Candidate c = list.at(i);
 		readSizes(i, &c);
 		chosen << c;
+	}
+	if (by_hand) {
+		startPlacing(d, chosen);
+		return;
 	}
 	QStringList report;
 	PanelBuilder::placeDevices(surface, chosen, &report);
 	refreshHoleView();
 	if (!report.isEmpty())
 		QMessageBox::information(m_editor, tr("Cabinet layout"), report.join(QLatin1Char('\n')));
+}
+
+/**
+	@brief PanelMenu::startPlacing
+	@a devices follow the pointer over @a d one by one. What has no size
+	cannot, and is told first.
+	@param d
+	@param devices
+*/
+void PanelMenu::startPlacing(Diagram *d, const QList<PanelBuilder::Candidate> &devices)
+{
+	QStringList no_size;
+	for (const PanelBuilder::Candidate &c : devices)
+		if (c.width_mm <= 0 || c.height_mm <= 0) no_size << c.label;
+	if (!no_size.isEmpty())
+		QMessageBox::information(m_editor, tr("Cabinet layout"),
+								 tr("Without a size, not placed: %1").arg(no_size.join(QStringLiteral(", "))));
+	auto *placing = new DiagramEventPlacePanelDevices(d, devices);
+	if (!placing->isRunning()) {
+		delete placing;
+		return;
+	}
+	connect(placing, &DiagramEventPlacePanelDevices::devicePlaced,
+			this, &PanelMenu::refreshHoleView);
+	d->setEventInterface(placing);
 }
 
 /**
