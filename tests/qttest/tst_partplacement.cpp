@@ -116,6 +116,7 @@ class tst_partplacement : public QObject
 		void suggestionIsTheLineChosen();
 		void terminalsJoinTheirStrip();
 		void partOfAnotherTypeIsFound();
+		void eachTerminalOfAStripHasItsType();
 		void labelOfAnotherDeviceIsAsked();
 		void takenTerminalIsAsked();
 		void unknownPartIsAsked();
@@ -1130,6 +1131,51 @@ void tst_partplacement::partOfAnotherTypeIsFound()
 	QVERIFY(unlisted.isEmpty());
 	QVERIFY(untyped.isEmpty());
 	QVERIFY(found().isEmpty());
+}
+
+	/// A strip holds terminals of several types: each part is compared with
+	/// the type of its own terminal, not with that of the first one
+void tst_partplacement::eachTerminalOfAStripHasItsType()
+{
+	Diagram *folio = QetAppTest::diagram();
+	const auto place = [folio](qreal x, const QString &label, const QString &type,
+							   const QString &number) {
+		const QList<Element *> before = placed(folio);
+		QetAppTest::view()->startElementPlacement(
+					ElementsLocation(QStringLiteral("custom://pp_term.elmt")), QPointF(100, 100));
+		click(folio, QPointF(x, 200));
+		folio->clearEventInterface();
+		Element *terminal = nullptr;
+		for (Element *element : placed(folio))
+			if (!before.contains(element)) terminal = element;
+		if (!terminal) return terminal;
+		DiagramContext information = terminal->elementInformations();
+		information.addValue(QETInformation::ELMT_LABEL, label);
+		information.addValue(QETInformation::ELMT_DEVICE_TYPE, type);
+		information.addValue(QETInformation::ELMT_MANUFACTURER_REF, number);
+		terminal->setElementInformations(information);
+		return terminal;
+	};
+	QVERIFY(place(300, QStringLiteral("X77:1"), QStringLiteral("PP-CONTACTOR"), QStringLiteral("CON-9")));
+	Element *other = place(400, QStringLiteral("X77:2"), QStringLiteral("PP-SWITCH"), QStringLiteral("SWITCH"));
+	QVERIFY(other);
+	const auto found = [folio]() {
+		QetSettings::setCheckPartsFitDeviceTypes(true);
+		QStringList texts;
+		for (const auto &finding : ProjectCheck::run(folio->project(),
+				ProjectCheck::Kind::DeviceTypes).findings)
+			if (finding.text.contains(QLatin1String("X77"))
+				&& finding.text.contains(QLatin1String("has the device type"))) texts << finding.text;
+		QetSettings::setCheckPartsFitDeviceTypes(false);
+		return texts;
+	};
+	QCOMPARE(found(), QStringList());
+	DiagramContext information = other->elementInformations();
+	information.addValue(QETInformation::ELMT_MANUFACTURER_REF, QStringLiteral("CON-9"));
+	other->setElementInformations(information);
+		//CON-9 is right for the first terminal and wrong for the second
+	QCOMPARE(found().size(), 1);
+	QVERIFY(found().first().contains(QLatin1String("PP-SWITCH")));
 }
 
 	/// A second coil named K1 is asked about, only with the setting; No

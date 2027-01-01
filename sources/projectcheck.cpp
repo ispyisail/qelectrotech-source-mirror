@@ -781,14 +781,20 @@ ProjectCheck::Result ProjectCheck::deviceTypes(QETProject *project)
 			const QString number = symbol->elementInformations()
 					.value(QETInformation::ELMT_MANUFACTURER_REF).toString().trimmed();
 			const QStringList types = types_of_parts.value(number.toLower());
-			if (types.isEmpty() || numbers.contains(number)
-				|| types.contains(device.typeName.trimmed(), Qt::CaseInsensitive)) continue;
+				//Each terminal of a strip has a type of its own
+			const QString type = !device.connector
+							&& (symbol->linkType() & Element::Terminale)
+					? DeviceTypeCheck::typeNameOf(symbol->elementInformations())
+					: device.typeName;
+			if (types.isEmpty() || type.trimmed().isEmpty()
+				|| types.contains(type.trimmed(), Qt::CaseInsensitive)
+				|| numbers.contains(number)) continue;
 			numbers << number;
 			Finding finding;
 			//: %1 is the device, such as "=P1+CP1-K12"; %2 its part number;
 			//: %3 the device type of that part, %4 the one the device has
 			finding.text = tr("%1: part %2 has the device type %3, the device has %4")
-						   .arg(device.designation, number, types.first(), device.typeName);
+						   .arg(device.designation, number, types.first(), type);
 				//Another finding of the same symbol may be accepted alone
 			finding.ids << QStringLiteral("part:") + number;
 			finding.places << itemPlace(project, symbol.data(), device.designation);
