@@ -29,7 +29,9 @@
 #include "../undocommand/setdevicetypecommand.h"
 
 #include <QCheckBox>
+#include <QDateTime>
 #include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
@@ -47,17 +49,20 @@ namespace
 		return list;
 	}
 
-		/// The user's library, read once: it may hold hundreds of types
+		/// The user's library, read again only when its folder has changed:
+		/// it may hold hundreds of types, and the list asks for each
 	const QHash<QString, DeviceType> &library()
 	{
 		static QHash<QString, DeviceType> types;
-		static int read = -1;
-		const QStringList names = DeviceTypeLibrary::names();
-		if (read != names.size()) {
+		static QString read_folder;
+		static QDateTime read_at;
+		const QFileInfo info(DeviceTypeLibrary::folder());
+		if (read_folder != info.filePath() || read_at != info.lastModified()) {
+			read_folder = info.filePath();
+			read_at = info.lastModified();
 			types.clear();
-			for (const QString &name : names)
+			for (const QString &name : DeviceTypeLibrary::names())
 				types.insert(name, DeviceTypeLibrary::load(name));
-			read = int(names.size());
 		}
 		return types;
 	}

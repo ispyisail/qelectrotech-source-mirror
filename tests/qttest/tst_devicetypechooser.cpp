@@ -9,6 +9,7 @@
 #include "qetproject.h"
 #include "ui/devicetypechooser.h"
 
+#include <QElapsedTimer>
 #include <QDomDocument>
 #include <QUndoCommand>
 #include <QUndoStack>
@@ -117,6 +118,47 @@ class tst_devicetypechooser : public QObject
 		QVERIFY(symbol->elementInformations().value(QStringLiteral("device_type")).toString().isEmpty());
 		QVERIFY(project.deviceType(library_type.name).isNull());
 		QVERIFY(DeviceTypeLibrary::remove(library_type.name));
+	}
+
+		/// A library of hundreds of types is read once, not once for each
+		/// type listed, and read again when one of its types has changed
+	void aLargeLibraryIsListedAtOnce()
+	{
+		QETProject project;
+		Diagram *folio = project.addNewDiagram();
+		const QString coil = define(project, QStringLiteral("coil"));
+		QStringList names;
+		for (int i = 0 ; i < 300 ; ++i) {
+			names << QStringLiteral("MANY-%1").arg(i, 3, 10, QLatin1Char('0'));
+			QVERIFY(DeviceTypeLibrary::save(headedBy(names.last(), coil)));
+		}
+		int state = 0;
+		Element *symbol = ElementFactory::Instance()->createElement(ElementsLocation(coil, &project), nullptr, &state);
+		QVERIFY(symbol && !state);
+		folio->addItem(symbol);
+
+		QElapsedTimer timer;
+		timer.start();
+		DeviceTypeChooser dialog(symbol);
+		dialog.setShowAll(true);
+		dialog.setFilter(QStringLiteral("MANY"));
+		const qint64 taken = timer.elapsed();
+		qInfo() << "listed in" << taken << "ms";
+		QCOMPARE(dialog.shown(), names);
+
+			//As many types as before, one of them with another text
+		DeviceType changed = headedBy(names.first(), coil);
+		changed.names.insert(QStringLiteral("en"), QStringLiteral("Brake"));
+		QTest::qWait(50);
+		QVERIFY(DeviceTypeLibrary::save(changed));
+		dialog.setFilter(QStringLiteral("brake"));
+		const QStringList found = dialog.shown();
+
+		for (const QString &name : std::as_const(names))
+			QVERIFY(DeviceTypeLibrary::remove(name));
+		QCOMPARE(found, QStringList({names.first()}));
+			//Reading the library for each type listed took 300 times as long
+		QVERIFY2(taken < 3000, qPrintable(QStringLiteral("%1 ms").arg(taken)));
 	}
 };
 
