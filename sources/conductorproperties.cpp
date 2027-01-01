@@ -652,15 +652,20 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 		text                 = cp.text;
 		text_color           = cp.text_color;
 		m_formula            = cp.m_formula;
-		m_cable              = cp.m_cable;
+			//What a cable says of its core stays with that core
+		const bool core = !m_cable_uuid.isNull();
+		if (!core && cp.m_cable_uuid.isNull())
+			m_cable          = cp.m_cable;
 		m_bus                = cp.m_bus;
 		m_function           = cp.m_function;
 		m_potential_type     = cp.m_potential_type;
 		m_tension_protocol   = cp.m_tension_protocol;
-		m_wire_color         = cp.m_wire_color;
+		if (!core)
+			m_wire_color     = cp.m_wire_color;
 		if (!m_section_from_cable)
 			m_wire_section   = cableFreeSection(cp);
-		m_conductor_type     = cp.m_conductor_type;
+		if (!core)
+			m_conductor_type = cp.m_conductor_type;
 		text_size            = cp.text_size;
 		cond_size            = cp.cond_size;
 		m_show_text          = cp.m_show_text;
@@ -678,6 +683,7 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 		return;
 	}
 
+	const bool core = !m_cable_uuid.isNull();
 	bool equal = true;
 	QColor c_value;
 	bool b_value;
@@ -795,10 +801,10 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 	s_value = clist.first().m_cable;
 	for(ConductorProperties cp : clist)
 	{
-		if (cp.m_cable != s_value)
+		if (cp.m_cable != s_value || !cp.m_cable_uuid.isNull())
 			equal = false;
 	}
-	if (equal)
+	if (equal && !core)
 		m_cable = s_value;
 	equal = true;
 
@@ -853,7 +859,7 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 		if (cp.m_wire_color != s_value)
 			equal = false;
 	}
-	if (equal)
+	if (equal && !core)
 		m_wire_color = s_value;
 	equal = true;
 
@@ -876,7 +882,7 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 		if (cp.m_conductor_type != s_value)
 			equal = false;
 	}
-	if (equal)
+	if (equal && !core)
 		m_conductor_type = s_value;
 	equal = true;
 

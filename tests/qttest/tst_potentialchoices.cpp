@@ -27,7 +27,9 @@
 #include "qetgraphicsitem/terminal.h"
 #include "qetproject.h"
 #include "ui/potentialselectordialog.h"
+#include <QDialogButtonBox>
 #include <QDomDocument>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QtTest>
 
@@ -112,6 +114,49 @@ private slots:
 			QVERIFY2(!choice->text().startsWith(QStringLiteral("Add to cable")), qPrintable(choice->text()));
 			QVERIFY2(!choice->text().startsWith(QStringLiteral("Add to bus")), qPrintable(choice->text()));
 			QVERIFY(choice->isEnabled());
+		}
+	}
+
+		/// The core is of its cable, whichever potential is kept
+	void aCoreStaysInItsCable_data()
+	{
+		QTest::addColumn<bool>("keep_the_core");
+		QTest::newRow("the other wire's number") << false;
+		QTest::newRow("the core's number") << true;
+	}
+
+	void aCoreStaysInItsCable()
+	{
+		QFETCH(bool, keep_the_core);
+		QETProject project;
+		Diagram *diagram = project.addNewDiagram();
+		Element *k1 = symbol(diagram, {100, 100});
+		Element *k2 = symbol(diagram, {200, 100});
+		Element *k3 = symbol(diagram, {100, 300});
+		Element *k4 = symbol(diagram, {200, 300});
+		QVERIFY(k1 && k2 && k3 && k4);
+		Conductor *plain = wire(diagram, top(k1), top(k2), QStringLiteral("8"));
+		Conductor *core = wire(diagram, top(k3), top(k4), QStringLiteral("23"));
+		const QUuid cable = QUuid::createUuid();
+		core->setCableReference(QStringLiteral("W2:GNYE"), cable, 3, QStringLiteral("1.5"));
+		Conductor *joining = wire(diagram, top(k1), top(k3), QString());
+
+		PotentialSelectorDialog dialog(joining);
+		const QString number = keep_the_core ? QStringLiteral("23") : QStringLiteral("8");
+		QRadioButton *kept = nullptr;
+		for (QRadioButton *choice : dialog.findChildren<QRadioButton *>())
+			if (choice->text().contains(number)) kept = choice;
+		QVERIFY(kept);
+		kept->click();
+		dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+
+		QCOMPARE(core->properties().text, number);
+		QCOMPARE(core->properties().m_cable, QStringLiteral("W2:GNYE"));
+		QCOMPARE(core->properties().m_cable_uuid, cable);
+		for (Conductor *other : {plain, joining}) {
+			QCOMPARE(other->properties().text, number);
+			QVERIFY(other->properties().m_cable.isEmpty());
+			QVERIFY(other->properties().m_cable_uuid.isNull());
 		}
 	}
 };
