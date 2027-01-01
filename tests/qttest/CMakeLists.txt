@@ -3405,6 +3405,9 @@ qet_add_app_test(tst_panel3d tst_panel3d.cpp)
 # A script sets a folio's title block date: the exportDate() vocabulary
 # ("yyyyMMdd", "today", "now", "null"), one undo per set, save/reload.
 qet_add_app_test(tst_foliodate tst_foliodate.cpp)
+# The title block and the numbers of a new folio, the size of a wire, the
+# length and next free core of a cable, a contact table after a move.
+qet_add_app_test(tst_sheetandcablebasics tst_sheetandcablebasics.cpp)
 # A script sets one wire of a potential, adds a text with a size, bold and an
 # alignment, puts a title block template in the project from its XML and sets
 # custom title block fields: one undo step each, kept by the saved file.
