@@ -322,9 +322,14 @@ bool WaitingContacts::linkContacts()
 		//this one, as when it is linked by hand
 	if (!typed_parts.isEmpty())
 		QTimer::singleShot(0, this, [typed_parts]() {
-			for (const QPointer<Element> &contact : typed_parts)
-				if (contact && !contact->linkedElements().isEmpty())
-					DeviceTypeLink::takeNextFreePart(contact);
+			for (const QPointer<Element> &contact : typed_parts) {
+				if (!contact || contact->linkedElements().isEmpty()) continue;
+					//The user is where the device was drawn, and stays there
+				const QPointer<Diagram> folio = contact->diagram();
+				if (folio) folio->setStaysBack(true);
+				DeviceTypeLink::takeNextFreePart(contact);
+				if (folio) folio->setStaysBack(false);
+			}
 		});
 	return true;
 }

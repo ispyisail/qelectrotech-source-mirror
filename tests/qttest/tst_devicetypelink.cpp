@@ -149,6 +149,32 @@ class tst_devicetypelink : public QObject
 		QCOMPARE(pins(relay.coil->linkedElements().first()), QStringList({"13", "14"}));
 	}
 
+	void aWaitingContactElsewhereDoesNotShowItsFolio()
+	{
+			//The relay is drawn on one folio, its contact waits on another:
+			//the user stays at the relay while the contact takes its part
+		Relay relay;
+		relay.project.setFollowDeviceTypes(true);
+		relay.project.setContactsFollowId(true);
+		Diagram *other = relay.project.addNewDiagram();
+		Element *waiting = place(other, relay.contact, QPointF(200, 100));
+		auto *wait = new LinkElementCommand(waiting);
+		wait->setWaitingId(QStringLiteral("K9"));
+		relay.project.undoStack()->push(wait);
+
+		QSignalSpy shown(other, &Diagram::showDiagram);
+		const DiagramContext old = relay.coil->elementInformations();
+		DiagramContext info = old;
+		info.addValue(QStringLiteral("label"), QStringLiteral("K9"));
+		relay.project.undoStack()->push(new ChangeElementInformationCommand(relay.coil, old, info));
+		QCOMPARE(relay.coil->linkedElements().size(), 1);
+		QTRY_COMPARE(pins(relay.coil->linkedElements().first()), QStringList({"13", "14"}));
+		QCOMPARE(shown.count(), 0);
+			//Undoing it is the user's: that shows where it happens
+		relay.project.undoStack()->undo();
+		QVERIFY(shown.count() > 0);
+	}
+
 	void onlyAFreePartOfTheType()
 	{
 		Relay relay;

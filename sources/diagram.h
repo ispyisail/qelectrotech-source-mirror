@@ -172,6 +172,7 @@ class Diagram : public QGraphicsScene
 		QString m_opened_header;
 		QByteArray m_kept_text;
 		bool m_loading_deferred = false;
+		bool m_stays_back = false;
 
 			//Selection before the current click, see completeGroupSelection()
 		QList<QPointer<QGraphicsObject>> m_previous_selection;
@@ -265,7 +266,10 @@ class Diagram : public QGraphicsScene
 		// methods related to parent project
 		QETProject *project() const;
 		int         folioIndex() const;
-		void        showMe() {emit showDiagram(this);}
+		void        showMe() {if (!m_stays_back) emit showDiagram(this);}
+			/// While \p stays, showMe() does nothing: for a change QET
+			/// makes here by itself while the user works on another folio
+		void        setStaysBack(bool stays) {m_stays_back = stays;}
 		bool        isReadOnly() const;
 	
 		// methods related to conductor creation
