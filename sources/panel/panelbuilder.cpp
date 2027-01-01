@@ -41,6 +41,7 @@
 #include "../undocommand/addgraphicsobjectcommand.h"
 #include "../undocommand/changeelementinformationcommand.h"
 #include "../undocommand/promoteshapecommand.h"
+#include "../utils/qetsettings.h"
 
 #include <QHash>
 #include <QMetaEnum>
@@ -177,6 +178,17 @@ bool railSpot(QList<Rail> &rails, double ws, double hs, double k, QPointF *pos,
 		}
 	}
 	return false;
+}
+
+	/// the size @p key of the part of a terminal, the largest of its
+	/// levels; 0 when it has none or without the setting
+double partSize(const QSharedPointer<PhysicalTerminal> &terminal, const QString &key)
+{
+	double size = 0;
+	if (!QetSettings::stripSizeOfParts()) return size;
+	for (const QSharedPointer<RealTerminal> &real : terminal->realTerminals())
+		if (real->element()) size = qMax(size, PanelLayout::infoNumber(real->element(), key));
+	return size;
 }
 }
 
@@ -510,6 +522,15 @@ int PanelBuilder::placeDevices(QetShapeItem *surface, const QList<Candidate> &de
 	return created;
 }
 
+double PanelBuilder::terminalHeight(TerminalStrip *strip)
+{
+	double height = 0;
+	if (strip)
+		for (const QSharedPointer<PhysicalTerminal> &phy : strip->physicalTerminal())
+			height = qMax(height, partSize(phy, QETInformation::ELMT_HEIGHT));
+	return height;
+}
+
 QList<double> PanelBuilder::terminalWidths(TerminalStrip *strip)
 {
 	QList<double> out;
@@ -518,6 +539,7 @@ QList<double> PanelBuilder::terminalWidths(TerminalStrip *strip)
 		double w = 0;
 		for (const QSharedPointer<RealTerminal> &real : phy->realTerminals())
 			w = qMax(w, double(real->widthMm()));
+		if (w <= 0) w = partSize(phy, QETInformation::ELMT_WIDTH);
 		out << (w > 0 ? w : double(TerminalStripDrawer::Helpers::referenceTerminalWidthMm()));
 	}
 	return out;

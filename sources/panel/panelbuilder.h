@@ -145,8 +145,12 @@ class PanelBuilder
 									const QPointF &pos, QUndoCommand *parent = nullptr);
 
 			/// the width of each terminal of @p strip as its terminal strip
-			/// editor knows it, the reference width where it has none
+			/// editor knows it, where it has none the one of its part (with
+			/// the setting), else the reference width
 		static QList<double> terminalWidths(TerminalStrip *strip);
+			/// how far the parts of the terminals of @p strip reach across
+			/// the rail, 0 when none of them says so or without the setting
+		static double terminalHeight(TerminalStrip *strip);
 			/// a terminal strip of terminals of @p widths, @p height_mm
 			/// across the rail, onto the first DIN rail of @p surface with
 			/// room for it; null when there is none

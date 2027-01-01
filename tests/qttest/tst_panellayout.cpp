@@ -55,6 +55,7 @@
 #include "qetresult.h"
 #include "ElementsCollection/xmlelementcollection.h"
 #include "scripting/qetscriptapi.h"
+#include "TerminalStrip/realterminal.h"
 #include "TerminalStrip/terminalstrip.h"
 
 #include <QComboBox>
@@ -1149,6 +1150,58 @@ private slots:
 		TerminalStrip *empty_strip = project()->newTerminalStrip(QString(), QString(), QStringLiteral("X3"));
 		QVERIFY(empty_strip);
 		QVERIFY(PanelBuilder::terminalWidths(empty_strip).isEmpty());
+	}
+
+		// with the setting a strip is as large as the parts of its
+		// terminals; a width typed in the strip editor wins
+	void stripOfTheSizeOfItsParts()
+	{
+		const auto restore = qScopeGuard([] {QetSettings::setStripSizeOfParts(false);});
+		QVERIFY(!QetSettings::stripSizeOfParts());    // off by default
+		QDomDocument definition;
+		definition.setContent(QString(R"(<definition type="element" link_type="terminal" uuid="%1" width="20" height="40" hotspot_x="10" hotspot_y="20">
+<names><name lang="en">Terminal</name></names>
+<description><terminal x="0" y="-10" orientation="n" uuid="%2"/><terminal x="0" y="10" orientation="s" uuid="%3"/>
+</description></definition>)").arg(QUuid::createUuid().toString(), QUuid::createUuid().toString(),
+								   QUuid::createUuid().toString()));
+		QVERIFY(project()->embeddedElementCollection()->addElementDefinition(
+				QStringLiteral("import"), QStringLiteral("strip_part_size"), definition.documentElement()));
+		auto *schematic = project()->addNewDiagram();
+		auto *strip = project()->newTerminalStrip(QString(), QString(), QStringLiteral("XS"));
+		QList<Element *> terminals;
+		for (int i = 0; i < 3; ++i) {
+			int state = 0;
+			auto *terminal = ElementFactory::Instance()->createElement(
+					ElementsLocation(QStringLiteral("embed://import/strip_part_size.elmt"), project()),
+					nullptr, &state);
+			QVERIFY(terminal && !state);
+			schematic->addItem(terminal);
+			terminal->setPos(50 + 50 * i, 50);
+			QVERIFY(strip->addTerminal(terminal));
+			terminals << terminal;
+		}
+			// two with a part, the first with a width of its own; one without
+		const auto set = [&](int i, const QString &key, const QString &value) {
+			auto info = terminals.at(i)->elementInformations();
+			info.addValue(key, value);
+			terminals.at(i)->setElementInformations(info);
+		};
+		set(0, QETInformation::ELMT_WIDTH, "5.1");
+		set(0, QETInformation::ELMT_HEIGHT, "55");
+		set(0, RealTerminal::widthInfoKey(), "8");
+		set(1, QETInformation::ELMT_WIDTH, "5.1");
+		set(1, QETInformation::ELMT_HEIGHT, "60.5");
+		const double reference = PanelBuilder::terminalWidths(strip).last();
+		const auto sorted = [&] {
+			auto widths = PanelBuilder::terminalWidths(strip);
+			std::sort(widths.begin(), widths.end());
+			return widths;
+		};
+		QCOMPARE(sorted(), (QList<double>{reference, reference, 8}));
+		QCOMPARE(PanelBuilder::terminalHeight(strip), 0.0);
+		QetSettings::setStripSizeOfParts(true);
+		QCOMPARE(sorted(), (QList<double>{5.1, reference, 8}));
+		QCOMPARE(PanelBuilder::terminalHeight(strip), 60.5);
 	}
 
 	void gridAsOneUndoStep()

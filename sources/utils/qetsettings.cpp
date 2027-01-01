@@ -527,6 +527,18 @@ namespace QetSettings
 		settings.setValue("diagrameditor/place_panel_devices_by_hand", by_hand);
 	}
 
+	bool stripSizeOfParts()
+	{
+		QSettings settings;
+		return settings.value("diagrameditor/strip_size_of_parts", false).toBool();
+	}
+
+	void setStripSizeOfParts(bool of_parts)
+	{
+		QSettings settings;
+		settings.setValue("diagrameditor/strip_size_of_parts", of_parts);
+	}
+
 	bool renumberDevicesByLabel()
 	{
 		QSettings settings;

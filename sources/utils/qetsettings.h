@@ -120,6 +120,10 @@ namespace QetSettings
 		// others). Off by default.
 	bool refuseReservedSigns();
 	void setRefuseReservedSigns(bool refuse);
+		// A terminal strip in the cabinet layout takes the sizes of the
+		// parts of its terminals
+	bool stripSizeOfParts();
+	void setStripSizeOfParts(bool of_parts);
 		// "Place devices from the schematic" can also offer the devices
 		// one by one at the pointer
 	bool placePanelDevicesByHand();

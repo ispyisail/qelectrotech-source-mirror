@@ -115,6 +115,8 @@ namespace {
 			false, false, false, true},
 		{"diagrameditor/place_panel_devices_by_hand",
 			false, false, false, true},
+		{"diagrameditor/strip_size_of_parts",
+			false, false, false, true},
 		{"diagrameditor/renumber_devices_by_label",
 			false, false, false, true},
 		{"diagrameditor/ask_unknown_part",

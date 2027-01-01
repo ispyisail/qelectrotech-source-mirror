@@ -1219,6 +1219,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_strip_size_of_parts_cb">
+            <property name="text">
+             <string>Cabinet layout: a terminal strip has the size of its parts</string>
+            </property>
+            <property name="toolTip">
+             <string>A terminal without a width of its own takes the width of its part, and the strip is as high as the highest of its parts</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_renumber_devices_cb">
             <property name="text">
              <string>Show Numbering &gt; Renumber devices...</string>
@@ -3190,6 +3200,7 @@
   <tabstop>m_strip_plan_height_cb</tabstop>
   <tabstop>m_strip_plan_own_sheet_cb</tabstop>
   <tabstop>m_place_panel_devices_by_hand_cb</tabstop>
+  <tabstop>m_strip_size_of_parts_cb</tabstop>
   <tabstop>m_renumber_devices_cb</tabstop>
   <tabstop>m_ask_unknown_part_cb</tabstop>
   <tabstop>m_terminals_placed_with_sides_cb</tabstop>

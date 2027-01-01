@@ -846,10 +846,14 @@ void PanelMenu::placeTerminalStrips()
 	QDialog dialog(m_editor);
 	dialog.setWindowTitle(tr("Place terminal strips"));
 	dialog.resize(520, 400);
-	auto *table = new QTableWidget(int(strips.size()), 3, &dialog);
-	table->setHorizontalHeaderLabels({tr("Terminal strip"), tr("Terminals"), tr("Length mm")});
+	const bool of_parts = QetSettings::stripSizeOfParts();
+	auto *table = new QTableWidget(int(strips.size()), of_parts ? 4 : 3, &dialog);
+	QStringList headers{tr("Terminal strip"), tr("Terminals"), tr("Length mm")};
+	if (of_parts) headers << tr("Height mm");
+	table->setHorizontalHeaderLabels(headers);
 	table->verticalHeader()->hide();
 	QList<QList<double>> widths;
+	QList<double> heights;    // of the parts; 0: the one typed below
 	for (int i = 0; i < strips.size(); ++i) {
 		widths << PanelBuilder::terminalWidths(strips.at(i));
 		double length = 0;
@@ -864,14 +868,25 @@ void PanelMenu::placeTerminalStrips()
 		auto *len = new QTableWidgetItem(QString::number(length, 'f', 1));
 		len->setFlags(Qt::ItemIsEnabled);
 		table->setItem(i, 2, len);
+		heights << PanelBuilder::terminalHeight(strips.at(i));
+		if (of_parts) {
+			auto *high = new QTableWidgetItem(
+					heights.last() > 0 ? QString::number(heights.last(), 'f', 1) : QString());
+			high->setFlags(Qt::ItemIsEnabled);
+			table->setItem(i, 3, high);
+		}
 	}
 	table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
 	auto *height = mmBox(50, 500, 1, &dialog);
 	height->setToolTip(tr("How far the terminals reach across the rail"));
 	auto *form = new QFormLayout;
 	form->addRow(tr("Height of the terminals"), height);
-	auto *hint = new QLabel(tr("The width of each terminal is the one of the terminal strip editor; "
-							   "a terminal without one counts with the reference width."), &dialog);
+	auto *hint = new QLabel(of_parts
+			? tr("The width of each terminal is the one of the terminal strip editor, else the one of its "
+				 "part; a terminal without either counts with the reference width. The height typed here "
+				 "is for the strips whose parts have none.")
+			: tr("The width of each terminal is the one of the terminal strip editor; "
+				 "a terminal without one counts with the reference width."), &dialog);
 	hint->setWordWrap(true);
 	auto *buttons = okCancel(&dialog);
 	buttons->button(QDialogButtonBox::Ok)->setText(tr("Place"));
@@ -885,7 +900,8 @@ void PanelMenu::placeTerminalStrips()
 	QStringList left_out;
 	for (int i = 0; i < strips.size(); ++i) {
 		if (table->item(i, 0)->checkState() != Qt::Checked) continue;
-		if (!PanelBuilder::placeTerminalStrip(surface, strips.at(i)->name(), widths.at(i), height->value()))
+		if (!PanelBuilder::placeTerminalStrip(surface, strips.at(i)->name(), widths.at(i),
+											  heights.at(i) > 0 ? heights.at(i) : height->value()))
 			left_out << strips.at(i)->name();
 	}
 	refreshHoleView();
