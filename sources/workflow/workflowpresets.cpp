@@ -117,6 +117,8 @@ namespace {
 			false, false, false, true},
 		{"diagrameditor/strip_size_of_parts",
 			false, false, false, true},
+		{"diagrameditor/ask_signal_name_placing_report",
+			false, false, false, true},
 		{"diagrameditor/renumber_devices_by_label",
 			false, false, false, true},
 		{"diagrameditor/ask_unknown_part",

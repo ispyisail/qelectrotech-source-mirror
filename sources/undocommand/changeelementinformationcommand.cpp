@@ -107,6 +107,15 @@ void ChangeElementInformationCommand::undo()
 	QUndoCommand::undo();
 	for (auto element : m_map.keys()) {
 		if (element) {
+				//The link the new label made goes with that label: redo()
+				//had left the report free
+			if ((element->linkType() & Element::AllReport)
+				&& m_map.value(element).first.value("label").toString()
+					!= m_map.value(element).second.value("label").toString()
+				&& element->diagram() && element->diagram()->project()
+				&& element->diagram()->project()->chainedReports()
+				&& !element->isFree())
+				element->unlinkAllElements();
 			element->setElementInformations(m_map.value(element).first);
 			if (m_unlinked_reports.contains(element)) {
 				Element *partner = m_unlinked_reports.value(element).data();

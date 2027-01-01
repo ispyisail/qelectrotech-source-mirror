@@ -539,6 +539,18 @@ namespace QetSettings
 		settings.setValue("diagrameditor/strip_size_of_parts", of_parts);
 	}
 
+	bool askSignalNamePlacingReport()
+	{
+		QSettings settings;
+		return settings.value("diagrameditor/ask_signal_name_placing_report", false).toBool();
+	}
+
+	void setAskSignalNamePlacingReport(bool ask)
+	{
+		QSettings settings;
+		settings.setValue("diagrameditor/ask_signal_name_placing_report", ask);
+	}
+
 	bool renumberDevicesByLabel()
 	{
 		QSettings settings;

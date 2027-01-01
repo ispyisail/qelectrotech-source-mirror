@@ -1229,6 +1229,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_ask_signal_name_cb">
+            <property name="text">
+             <string>Ask the signal name of a folio report when it is placed</string>
+            </property>
+            <property name="toolTip">
+             <string>In a project which chains its folio reports by their label: one small dialog per report, listing the names which still lack their other end. Two reports of one name are then linked by themselves. Unchecked, a report is placed without asking.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_renumber_devices_cb">
             <property name="text">
              <string>Show Numbering &gt; Renumber devices...</string>
@@ -3201,6 +3211,7 @@
   <tabstop>m_strip_plan_own_sheet_cb</tabstop>
   <tabstop>m_place_panel_devices_by_hand_cb</tabstop>
   <tabstop>m_strip_size_of_parts_cb</tabstop>
+  <tabstop>m_ask_signal_name_cb</tabstop>
   <tabstop>m_renumber_devices_cb</tabstop>
   <tabstop>m_ask_unknown_part_cb</tabstop>
   <tabstop>m_terminals_placed_with_sides_cb</tabstop>

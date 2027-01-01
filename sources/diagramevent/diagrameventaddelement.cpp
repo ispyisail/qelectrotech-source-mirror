@@ -21,6 +21,7 @@
 #include "../devicetype/devicetypeplacement.h"
 #include "../ui/devicetypechooser.h"
 #include "../ui/placelabelpartdialog.h"
+#include "../ui/signalnamedialog.h"
 #include "../utils/qetsettings.h"
 #include <qetproject.h>
 #include <conductorautonumerotation.h>
@@ -576,6 +577,15 @@ void DiagramEventAddElement::addElement()
 			if (placed) PlaceLabelPartDialog::askFor(placed, view, part);
 		});
 	}
+		//A folio report: the name which links it to its other end
+	else if (!m_placed && SignalNameDialog::asksFor(element))
+	{
+		QPointer<Element> placed = element;
+		QWidget *view = m_diagram->views().value(0);
+		QTimer::singleShot(0, element, [placed, view]() {
+			if (placed) SignalNameDialog::askFor(placed, view);
+		});
+	}
 		//A master placed in a project following the device types: which
 		//type is it? Asked once the placing is pushed (DeviceTypeChooser).
 		//Then, when asked for, how to go on with the parts of its type
@@ -790,6 +800,16 @@ void DiagramEventAddElement::addElements(const QList<QPointF> &positions)
 		const MaterialRecord part = m_part;
 		QTimer::singleShot(0, added.first(), [placed, view, part]() {
 			PlaceLabelPartDialog::askForRow(placed, view, part);
+		});
+	}
+		//Folio reports in a row: each has a name of its own
+	else if (SignalNameDialog::asksFor(added.first()))
+	{
+		const QList<QPointer<Element>> placed(added.cbegin(), added.cend());
+		QWidget *view = m_diagram->views().value(0);
+		QTimer::singleShot(0, added.first(), [placed, view]() {
+			for (const QPointer<Element> &report : placed)
+				if (report) SignalNameDialog::askFor(report, view);
 		});
 	}
 }

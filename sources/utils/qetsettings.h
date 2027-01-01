@@ -120,6 +120,10 @@ namespace QetSettings
 		// others). Off by default.
 	bool refuseReservedSigns();
 	void setRefuseReservedSigns(bool refuse);
+		// The name of a folio report asked when it is placed, in a project
+		// chaining its reports by their label (SignalNameDialog)
+	bool askSignalNamePlacingReport();
+	void setAskSignalNamePlacingReport(bool ask);
 		// A terminal strip in the cabinet layout takes the sizes of the
 		// parts of its terminals
 	bool stripSizeOfParts();

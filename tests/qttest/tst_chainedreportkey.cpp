@@ -25,11 +25,14 @@
 #include "qetgraphicsitem/reportelement.h"
 #include "qetgraphicsitem/terminal.h"
 #include "qetproject.h"
+#include "ui/signalnamedialog.h"
 #include "undocommand/dissolvereportlinkscommand.h"
 #include "undocommand/reportlinkkeycommand.h"
+#include "utils/qetsettings.h"
 #include <QPropertyUndoCommand/qpropertyundocommand.h>
 
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 /**
@@ -143,6 +146,50 @@ class tst_chainedreportkey : public QObject
 			project.setChainedReports(true);
 			QTRY_VERIFY(!pair.first->isFree());
 			QCOMPARE(pair.first->linkedElements().value(0), pair.second);
+		}
+
+		/// The name asked when a report is placed (SignalNameDialog): the
+		/// names which still lack their other end are offered, and the
+		/// name given links the two
+		void theNameAskedLinksTheReports()
+		{
+			QETProject project(fixture());
+			QCOMPARE(project.state(), QETProject::Ok);
+			const auto pair = reports(project);
+			QVERIFY(pair.first && pair.second);
+			setLabel(pair.first, QStringLiteral("L1"));
+			setLabel(pair.second, QString());
+			project.setChainedReportsKey(QETProject::ReportLinkKey::Label);
+			project.setChainedReports(true);
+
+				//Off, or in a project which does not use it: not asked
+			QetSettings::setAskSignalNamePlacingReport(false);
+			QVERIFY(!SignalNameDialog::asksFor(pair.second));
+			QetSettings::setAskSignalNamePlacingReport(true);
+			const auto off = qScopeGuard([]() {
+				QetSettings::setAskSignalNamePlacingReport(false);});
+			QVERIFY(SignalNameDialog::asksFor(pair.second));
+			project.setChainedReportsKey(QETProject::ReportLinkKey::Function);
+			QVERIFY(!SignalNameDialog::asksFor(pair.second));
+			project.setChainedReportsKey(QETProject::ReportLinkKey::Label);
+
+				//The one coming in is proposed the name waiting for it
+			QCOMPARE(SignalNameDialog::waitingNames(pair.second),
+					 QStringList{QStringLiteral("L1")});
+			QCOMPARE(SignalNameDialog(pair.second).name(), QStringLiteral("L1"));
+			QVERIFY(SignalNameDialog::waitingNames(pair.first).isEmpty());
+
+			QUndoStack &stack = pair.second->diagram()->undoStack();
+			const int steps = stack.count();
+			QVERIFY(!SignalNameDialog::give(pair.second, QStringLiteral(" ")));
+			QCOMPARE(stack.count(), steps);
+			QVERIFY(SignalNameDialog::give(pair.second, QStringLiteral("L1")));
+			QCOMPARE(stack.count(), steps + 1);
+			QTRY_VERIFY(!pair.second->isFree());
+			QCOMPARE(pair.second->linkedElements().value(0), pair.first);
+			QVERIFY(SignalNameDialog::waitingNames(pair.second).isEmpty());
+			stack.undo();
+			QTRY_VERIFY(pair.second->isFree());
 		}
 
 		/// Reports whose labels differ are left alone
