@@ -7714,6 +7714,10 @@ class Integration(unittest.TestCase):
                                                       "property": prop, "value": bad}])["ok"])
         self.assertFalse(self.sb.edit(base, [{"op": "set_conductor_default", "folio": 5,
                                               "property": "onetextperfolio", "value": "true"}])["ok"])
+        # not taken for the project's defaults, which are folio -1
+        self.assertFalse(self.sb.edit(base, [{"op": "set_conductor_default",
+                                              "folio": "{00000000-0000-0000-0000-000000000001}",
+                                              "property": "onetextperfolio", "value": "true"}])["ok"])
 
     # ---- duplicating ----
 
@@ -9769,6 +9773,73 @@ class ZippedProjects(unittest.TestCase):
         rotated = m.tool_diff(str(self.qetz), str(out))["elements"]["rotated"]
         self.assertEqual([r["uuid"] for r in rotated], [first["uuid"]])
         self.assertNotEqual(*rotated[0]["orientation"])
+
+
+class TestLayoutFixture(unittest.TestCase):
+    """Recorded folios and the answers this server gives for them. The server
+    inside QElectroTech has the same rules (sources/mcp/mcplayout.js) and is
+    tested with the same file, so neither can change alone. After a wanted
+    change, write the new answers: QET_MCP_WRITE_FIXTURE=1."""
+
+    FILE = HERE / "fixtures" / "layout.json"
+
+    def answer(self, case):
+        data = dict(case["folio"])
+        file = data.pop("file")
+        data.update(free_texts_unrotated={(x, y): size for x, y, size in file["texts"]},
+                    grouped_elements=file["grouped"], turned_shapes=file["turned"],
+                    shape_types=file["types"])
+        answer = m._layout_answer([m._layout_folio(data, case["max_shift"])], "auto", 10 ** 6)
+        answer["split_rows"] = answer.pop("_split_rows")
+        answer.pop("note", None)
+        for finding in answer["findings"]:
+            finding.pop("note")
+        return json.loads(json.dumps(answer))
+
+    def test_answers(self):
+        cases = json.loads(self.FILE.read_text(encoding="utf-8"))
+        if os.environ.get("QET_MCP_WRITE_FIXTURE") == "1":
+            for case in cases:
+                case["answer"] = self.answer(case)
+            self.FILE.write_text(json.dumps(cases, separators=(",", ":"), ensure_ascii=False)
+                                 .replace('{"folio":{', '\n{"folio":{') + "\n",
+                                 encoding="utf-8")
+        rules = set()
+        for n, case in enumerate(cases):
+            with self.subTest(folio=n):
+                self.assertEqual(self.answer(case), case["answer"])
+            rules |= {f["rule"] for f in case["answer"]["findings"]}
+        self.assertEqual(rules, set(m.LAYOUT_RULES))     # each rule is tried
+
+
+@unittest.skipIf(os.name == "nt", "making a link needs rights there")
+class TestLinksThatLeadOut(unittest.TestCase):
+    """A folder in the workspace is allowed; what a link in it leads to is not"""
+
+    def test_scan_and_search(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws, other = Path(d, "ws").resolve(), Path(d, "other").resolve()
+            ws.mkdir()
+            other.mkdir()
+            (other / "p.qet").write_text("<project><conductor cable='private'/></project>")
+            (other / "s.elmt").write_text("<definition><names><name lang='en'>Hidden</name>"
+                                          "</names></definition>")
+            (ws / "p.qet").symlink_to(other / "p.qet")
+            (ws / "s.elmt").symlink_to(other / "s.elmt")
+            (ws / "loop.qet").symlink_to(ws / "loop.qet")
+            (ws / "loop.elmt").symlink_to(ws / "loop.elmt")
+            env = {"QET_MCP_WORKSPACE": str(ws), "QET_MCP_CACHE_DIR": str(Path(d, "cache")),
+                   "QET_MCP_ALLOW_ANY_PATH": "", "QET_MCP_ELEMENTS": ""}
+            with mock.patch.dict(os.environ, env):
+                scan = m.tool_scan(str(ws))
+                self.assertEqual((scan["total"], len(scan["unreadable"])), (0, 2))
+                self.assertEqual(m.tool_element_search(str(ws))["indexed"], 0)
+            m._ELEMENT_INDEX.clear()
+            env["QET_MCP_ELEMENTS"] = str(ws)       # an installed collection, made of links
+            env["QET_MCP_CACHE_DIR"] = str(Path(d, "cache2"))
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(m.tool_element_search(str(ws))["indexed"], 1)
+            m._ELEMENT_INDEX.clear()
 
 
 class TestKeepTail(unittest.TestCase):

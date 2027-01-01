@@ -921,7 +921,12 @@ def tool_scan(directory: str, tag: str = "conductor",
     total = non_empty = 0
     per_file, values, unreadable, skipped = [], {}, [], []
     qetz_read = 0
+    roots = workspace_roots()
     for f in files:
+        # A link in the folder can lead out of the workspace
+        if _leads_out(f, d, roots):
+            unreadable.append({"file": f.name, "error": "a link that leads out of the workspace"})
+            continue
         if _is_qetz(f):
             if qetz_read >= max_qetz:
                 skipped.append(f.name)
@@ -929,7 +934,7 @@ def tool_scan(directory: str, tag: str = "conductor",
             qetz_read += 1
         try:
             root = ET.parse(_as_qet(f)).getroot()
-        except (ET.ParseError, ValueError) as exc:
+        except (ET.ParseError, ValueError, OSError) as exc:
             unreadable.append({"file": f.name, "error": str(exc)})
             continue
         n = ne = 0
@@ -2715,6 +2720,10 @@ def _build_script(operations: list, output: str) -> str:
             if name in _DRAWING_PLANS and args:
                 continue                    # the plan checks everything but the folio
             args.append(ref_or(op[key], kind, i, key))
+        if name == "set_conductor_default" and isinstance(op["folio"], str):
+            # -1 is the project's own defaults: a folio that is not there
+            # must not mean those
+            args[0] = f"(({args[0]}) + 1 || -1) - 1"
         if one_wire:
             method = "setSingleConductorPropertyByUuid"
             uuid_methods.add(method)
@@ -3218,7 +3227,14 @@ def _index_collection(root: Path) -> list:
         return items
 
     items = []
+    # A link in a folder can lead out of the workspace. An installed
+    # collection may be made of links: those are followed.
+    allowed = workspace_roots()
+    if _within_workspace(root.resolve(), _collection_roots()):
+        allowed = []
     for f in sorted(root.rglob("*.elmt")):
+        if _leads_out(f, root, allowed):
+            continue
         try:
             d = ET.parse(f).getroot()
         except (ET.ParseError, OSError):
@@ -3859,11 +3875,10 @@ for (var f = 0; f < qet.folioCount(); f++) {
     C.push({uuid: cu[j], ends: ends, path: path, segs: segs, num: num, shown: shown,
             tbox: tbox});
   }
-  qet.log(@MARKER@ + JSON.stringify({kind: 'layout', folio: f, elements: E,
-                                    conductors: C, border: border(f),
-                                    texts: freeTexts(f), shapes: shapeList(f),
-                                    cable_texts: typeof qet.cableTextGeometry === 'function'
-                                                 ? qet.cableTextGeometry(f) : null}));
+  emit({kind: 'layout', folio: f, elements: E, conductors: C, border: border(f),
+        texts: freeTexts(f), shapes: shapeList(f),
+        cable_texts: typeof qet.cableTextGeometry === 'function'
+                     ? qet.cableTextGeometry(f) : null});
 }
 """
 
@@ -5527,6 +5542,13 @@ def _drop_unsplit_rows(answer: dict, split: int) -> None:
     summary["rows_split_by_fixes"] = split - removed
 
 
+def _layout_script(folio: int = -1) -> str:
+    """The script that reads the folio with this index, or every folio: one
+    line per folio in the log, _MARKER and its JSON."""
+    return ("function emit(data) { qet.log(%s + JSON.stringify(data)); }\n"
+            % json.dumps(_MARKER) + _LAYOUT_JS.replace("@FOLIO@", str(folio)))
+
+
 def _layout_check(binary: str, project: str, folio: int | None, style: str,
                   max_shift: float, limit: int, elements_dir: str | None,
                   timeout: int) -> dict:
@@ -5545,8 +5567,7 @@ def _layout_check(binary: str, project: str, folio: int | None, style: str,
                               or folio < 1):
         raise ValueError("folio is counted from 1, as qet_elements numbers them")
 
-    script = (_LAYOUT_JS.replace("@FOLIO@", str(folio - 1 if folio else -1))
-              .replace("@MARKER@", json.dumps(_MARKER)))
+    script = _layout_script(folio - 1 if folio else -1)
     result = _run_qet(binary, [str(proj)], timeout=timeout,
                       elements_dir=elements_dir, script=script, tail=20_000_000)
     folios = []
@@ -5800,7 +5821,8 @@ def tool_edit(binary: str, project: str, operations: list, output: str,
         result["ok"] = False
         result.setdefault("hint", "the edits were made but save() failed")
 
-    if out.is_file():
+    # not what an earlier call left there
+    if result.get("saved") and out.is_file():
         result["output_bytes"] = out.stat().st_size
         try:
             result["diff"] = tool_diff(str(proj), str(out))
@@ -5880,7 +5902,7 @@ def tool_fluidsim_import(binary: str, circuit: str, output: str,
 
 
 # --------------------------------------------------------------------------
-# Stored scripts: the buttons in Projet > Scripts and on the Scripts toolbar
+# Stored scripts: the buttons in Project > Scripts and on the Scripts toolbar
 # --------------------------------------------------------------------------
 #
 # QElectroTech turns every .js file in one folder into a command with an
@@ -6354,7 +6376,7 @@ def tool_script_install(script_id: str, source: str, icon_svg: str | None = None
         _write_atomic(folder / f"{sid}.svg", icon_svg)
     _write_atomic(target, source)
     out = {"ok": True, "installed": str(target), "header": header,
-           "where": "Projet > Scripts, the Scripts toolbar, command search "
+           "where": "Project > Scripts, the Scripts toolbar, command search "
                     "(Ctrl+Shift+M) and the shortcut bar's Customise list; an "
                     "open QElectroTech picks it up without a restart"}
     if test is not None:
@@ -6706,7 +6728,7 @@ def tool_live_screenshot() -> dict:
 # Macro recordings: what a person did by hand, for a script to repeat
 # --------------------------------------------------------------------------
 #
-# QElectroTech's Projet > Scripts > Enregistrer une macro saves, per
+# QElectroTech's Project > Scripts > Record a macro saves, per
 # recording, the whole project before and after, and each step from its
 # undo history with the folio as it was after the step. QElectroTech cannot
 # send these anywhere; these tools fetch them. The person pastes a request
@@ -7761,7 +7783,7 @@ TOOLS = [
     {
         "name": "qet_script_install",
         "description": "Store a script so QElectroTech shows it as a button with an "
-                       "icon: Projet > Scripts, the Scripts toolbar, command search "
+                       "icon: Project > Scripts, the Scripts toolbar, command search "
                        "and the shortcut bar. A running QElectroTech picks it up "
                        "without a restart. The text must start with a "
                        "// ==QETScript== header (see qet_script_api); the file is "
@@ -8088,8 +8110,8 @@ TOOLS = [
     },
     {
         "name": "qet_recording_list",
-        "description": "Macro recordings the user made in QElectroTech (Projet > "
-                       "Scripts > Enregistrer une macro), newest first: id, name, "
+        "description": "Macro recordings the user made in QElectroTech (Project > "
+                       "Scripts > Record a macro), newest first: id, name, "
                        "steps, project. Reads files; changes nothing.",
         "inputSchema": {"type": "object", "properties": {}},
         "handler": lambda a: tool_recording_list(),
@@ -8265,6 +8287,18 @@ def _within_workspace(path: Path, roots: list) -> bool:
         except ValueError:
             continue
     return False
+
+
+def _leads_out(file: Path, folder: Path, allowed: list) -> bool:
+    """True if a file found in `folder` is really somewhere else, through a
+    link or a Windows junction, and outside the `allowed` folders. Nothing
+    allowed means no limit. A link that goes in a circle leads nowhere."""
+    if not allowed:
+        return False
+    try:
+        return not _within_workspace(file.resolve(), [folder.resolve(), *allowed])
+    except (OSError, RuntimeError):
+        return True
 
 
 def _env_paths(name: str) -> list:
@@ -8690,6 +8724,50 @@ def call_once(argv: list[str], stdin=sys.stdin, stdout=sys.stdout,
     return 1 if result.get("isError") else 0
 
 
+def _edit_table() -> dict:
+    """What qet_edit's operations take, for the other server's version of it."""
+    return {
+        "ops": OPS, "defaults": OP_DEFAULTS, "text_format": TEXT_FORMAT,
+        "lists": {
+            "align_edges": ALIGN_EDGES, "autonum_kinds": AUTONUM_KINDS,
+            "conductor_default_properties": CONDUCTOR_DEFAULT_PROPERTIES,
+            "conductor_properties": CONDUCTOR_PROPERTIES,
+            "conductor_scopes": CONDUCTOR_SCOPES, "conductor_uuid_ops": CONDUCTOR_UUID_OPS,
+            "distribute_axes": DISTRIBUTE_AXES,
+            "element_text_properties": ELEMENT_TEXT_PROPERTIES,
+            "element_text_sources": ELEMENT_TEXT_SOURCES,
+            "folio_border_properties": FOLIO_BORDER_PROPERTIES,
+            "folio_making_ops": FOLIO_MAKING_OPS, "folio_presets": FOLIO_PRESETS,
+            "folio_properties": FOLIO_PROPERTIES, "place_sides": PLACE_SIDES,
+            "route_modes": ROUTE_MODES, "search_replace_kinds": SEARCH_REPLACE_KINDS,
+            "shape_properties": SHAPE_PROPERTIES, "shapes": SHAPES,
+            "standard_folio_variables": sorted(STANDARD_FOLIO_VARIABLES),
+            "text_aligns": TEXT_ALIGNS},
+        "limits": {
+            "cell_text_clear": CELL_TEXT_CLEAR, "frame_line_pitch": FRAME_LINE_PITCH,
+            "frame_text_gap": FRAME_TEXT_GAP, "frame_text_height": FRAME_TEXT_HEIGHT,
+            "grid": LAYOUT_GRID, "route_group": ROUTE_GROUP_MAX,
+            "table_cells": TABLE_CELLS_MAX, "text_margin": TEXT_MARGIN}}
+
+
+def _layout_table() -> dict:
+    """What qet_layout_check goes by, for the other server's version of it:
+    "script" hands each folio it has read to a function emit()."""
+    return {
+        "script": _LAYOUT_JS, "rules": LAYOUT_RULES, "styles": LAYOUT_STYLES,
+        "numbers": {
+            "grid": LAYOUT_GRID, "text_gap": LAYOUT_TEXT_GAP, "margin": LAYOUT_MARGIN,
+            "parallel": LAYOUT_PARALLEL, "parallel_run": LAYOUT_PARALLEL_RUN,
+            "parallel_other": LAYOUT_PARALLEL_OTHER, "scale_ratio": LAYOUT_SCALE_RATIO,
+            "route_group": ROUTE_GROUP_MAX, "slack": SLACK,
+            "border_margin": BORDER_MARGIN, "border_header": BORDER_HEADER,
+            "text_pad": TEXT_PAD, "text_char_w": TEXT_CHAR_W_MIN, "text_line_h": TEXT_LINE_H,
+            "text_glyph_h": TEXT_GLYPH_H, "shape_pad": SHAPE_PAD,
+            "shape_line_pen": SHAPE_LINE_PEN, "symbol_text_pad": SYMBOL_TEXT_PAD,
+            "symbol_body_pad": SYMBOL_BODY_PAD, "line_reach": TEXT_LINE_REACH,
+            "line_cross": TEXT_LINE_CROSS}}
+
+
 def describe() -> str:
     """misc/qet-mcp/tools.json: what "qelectrotech --mcp", the server inside
     QElectroTech, says about itself and its tools. Written from here so that
@@ -8699,6 +8777,10 @@ def describe() -> str:
     """
     return json.dumps({"version": SERVER_VERSION, "protocol": DEFAULT_PROTOCOL,
                        "instructions": SERVER_INSTRUCTIONS,
+                       "script_header": SCRIPT_HEADER_HELP,
+                       "edit": _edit_table(),
+                       "layout": _layout_table(),
+                       "checks": [{"name": n, **c} for n, c in CHECKS.items()],
                        "tools": [_public(t) for t in TOOLS]},
                       indent=1, ensure_ascii=False) + "\n"
 
