@@ -690,11 +690,14 @@ void takeProperties(Conductor *piece, const Conductor *other)
 
 } // anonymous namespace
 
-bool drawThroughSymbols(Conductor *wire, Diagram *diagram)
+bool drawThroughSymbols(Conductor *wire, Diagram *diagram,
+			const QList<QPointF> &way)
 {
 	if (!QetSettings::drawnWireCutBySymbols()
 	    || !diagram->project()->autoBreakConductor())
 		return false;
+	if (way.size() > 2)
+		wire->setScenePoints(way);
 	const QList<Crossing> symbols = crossings(wire, diagram);
 	if (symbols.isEmpty())
 		return false;
@@ -703,13 +706,39 @@ bool drawThroughSymbols(Conductor *wire, Diagram *diagram)
 	for (const Crossing &c : symbols)
 		ends << c.in << c.out;
 	ends << wire->terminal2;
+		//The way of each piece; empty where it has no corner
+	QList<QList<QPointF>> ways;
+	for (int i = 0; way.size() > 2 && i <= symbols.size(); ++i)
+	{
+		const qreal from = i ? symbols.at(i - 1).to : 0;
+		const qreal to = i < symbols.size()
+			? symbols.at(i).from : std::numeric_limits<qreal>::max();
+		QList<QPointF> corners;
+		qreal place = 0;
+		for (int j = 1; j < way.size() - 1; ++j)
+		{
+			place += QLineF(way.at(j - 1), way.at(j)).length();
+			if (place > from && place < to)
+				corners << way.at(j);
+		}
+		if (!corners.isEmpty()) {
+			corners.prepend(ends.at(2 * i)->dockConductor());
+			corners.append(ends.at(2 * i + 1)->dockConductor());
+		}
+		ways << corners;
+	}
 	delete wire;
 		//The first side of a cut is the top or the left one, whichever way
 		//the wire is drawn
 	const QPointF across = ends.last()->dockConductor()
 			- ends.first()->dockConductor();
 	if ((qAbs(across.x()) > qAbs(across.y()) ? across.x() : across.y()) < 0)
+	{
 		std::reverse(ends.begin(), ends.end());
+		std::reverse(ways.begin(), ways.end());
+		for (QList<QPointF> &points : ways)
+			std::reverse(points.begin(), points.end());
+	}
 
 	auto *undo = new QUndoCommand();
 	QList<Conductor *> pieces;
@@ -923,5 +952,8 @@ bool drawThroughSymbols(Conductor *wire, Diagram *diagram)
 		for (Conductor *piece : std::as_const(pieces))
 			piece->setFreezeLabel(true);
 	diagram->undoStack().push(undo);
+	for (int i = 0; i < ways.size(); ++i)
+		if (!ways.at(i).isEmpty())
+			pieces.at(i)->setScenePoints(ways.at(i));
 	return true;
 }

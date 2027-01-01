@@ -139,6 +139,19 @@ class tst_symbolonwire : public QObject
 				? QString() : pin->conductors().first()->properties().text;
 	}
 
+		/// Draw a wire with the mouse, from a pin to a point of the folio
+	void drawTo(Terminal *from, const QPointF &to)
+	{
+		QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+		press.setButton(Qt::LeftButton);
+		press.setScenePos(from->dockConductor());
+		m_diagram->sendEvent(from, &press);
+		QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
+		release.setButton(Qt::LeftButton);
+		release.setScenePos(to);
+		m_diagram->sendEvent(from, &release);
+	}
+
 		/// What a pin is wired to
 	static QList<Terminal *> across(Terminal *pin)
 	{
@@ -224,6 +237,7 @@ private slots:
 		m_project->setWiringRules(WiringRules::Settings());
 		m_project->setCurrentConductorAutoNum(QString());
 		m_diagram->setConductorsAutonumName(QString());
+		QetSettings::setDrawnWireJoinsWire(false);
 	}
 
 	void offItStaysAsItIs()
@@ -965,6 +979,100 @@ private slots:
 					 QStringLiteral("24 V"));
 			QCOMPARE(pin->conductors().value(0)->properties().color, QColor(Qt::blue));
 		}
+	}
+
+		/// Let go on a wire, a new one branches off there, to the nearest
+		/// end, in one step which brings it back as it was
+	void aWireLetGoOnAWireBranchesOff()
+	{
+		Element *left = put(QStringLiteral("lying"), {100, m_y});
+		Element *right = put(QStringLiteral("lying"), {500, m_y});
+		Conductor *rail = wire(left, right);
+		Element *load = put(QStringLiteral("upright"), {200, m_y + 80});
+		Terminal *pin = load->terminals().at(0);
+		const QPointF branch(pin->dockConductor().x(),
+							 rail->terminal1->dockConductor().y());
+		const int wires = m_diagram->conductors().size();
+		drawTo(pin, branch + QPointF(2, 1));
+		QVERIFY(pin->conductors().isEmpty());
+
+		QetSettings::setDrawnWireJoinsWire(true);
+		const int steps = m_diagram->undoStack().index();
+		drawTo(pin, branch + QPointF(2, 1));
+		QCOMPARE(across(pin), QList<Terminal *>{left->terminals().at(1)});
+		QCOMPARE(m_diagram->undoStack().index(), steps + 1);
+			//With the stub the other wire has at its terminal
+		const QPointF end = left->terminals().at(1)->dockConductor();
+		const QList<QPointF> points {pin->dockConductor(), branch,
+									 end + QPointF(10, 0), end};
+		QCOMPARE(pin->conductors().first()->scenePoints(), points);
+		QVERIFY(rail->relatedPotentialConductors()
+				.contains(pin->conductors().first()));
+		m_diagram->undoStack().undo();
+		QCOMPARE(m_diagram->conductors().size(), wires);
+		m_diagram->undoStack().redo();
+		QCOMPARE(pin->conductors().first()->scenePoints(), points);
+
+			//Nearer to the other end, and not straight before it
+		Element *other = put(QStringLiteral("upright"), {450, m_y + 80});
+		Terminal *second = other->terminals().at(0);
+		drawTo(second, QPointF(420, branch.y()));
+		QCOMPARE(across(second), QList<Terminal *>{right->terminals().at(0)});
+		QVERIFY(second->conductors().first()->scenePoints()
+				.contains(QPointF(420, branch.y())));
+	}
+
+		/// A branch drawn over a symbol is cut by it, and the piece behind
+		/// it still runs along the other wire, whichever way it is drawn
+	void aBranchIsCutByASymbol()
+	{
+		QetSettings::setDrawnWireJoinsWire(true);
+		QetSettings::setDrawnWireCutBySymbols(true);
+		for (const bool below : {true, false})
+		{
+			const qreal y = m_y + (below ? 0 : 600), side = below ? 1 : -1;
+			Element *left = put(QStringLiteral("lying"), {100, y});
+			wire(left, put(QStringLiteral("lying"), {500, y}));
+			Element *middle = put(QStringLiteral("upright"), {200, y + side * 80});
+			Element *load = put(QStringLiteral("upright"), {200, y + side * 160});
+			Terminal *pin = load->terminals().at(below ? 0 : 1);
+			Terminal *near_pin = middle->terminals().at(below ? 1 : 0);
+			Terminal *far_pin = middle->terminals().at(below ? 0 : 1);
+			const int steps = m_diagram->undoStack().index();
+			const int wires = m_diagram->conductors().size();
+			const QPointF branch(200, left->terminals().at(1)->dockConductor().y());
+			drawTo(pin, branch);
+			QCOMPARE(m_diagram->undoStack().index(), steps + 1);
+			QCOMPARE(across(pin), QList<Terminal *>{near_pin});
+			QCOMPARE(across(far_pin), QList<Terminal *>{left->terminals().at(1)});
+			QVERIFY(far_pin->conductors().first()->scenePoints().contains(branch));
+			m_diagram->undoStack().undo();
+			QCOMPARE(m_diagram->conductors().size(), wires);
+			m_diagram->undoStack().redo();
+			QVERIFY(far_pin->conductors().first()->scenePoints().contains(branch));
+		}
+	}
+
+		/// The end of a wire gives way to the terminal under it, so that
+		/// another wire can start there
+	void theEndOfAWireGivesWay()
+	{
+		Element *left = put(QStringLiteral("lying"), {100, m_y});
+		Element *right = put(QStringLiteral("lying"), {500, m_y});
+		Conductor *rail = wire(left, right);
+		const auto taken = [this, rail](const QPointF &pos) {
+			QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+			press.setButton(Qt::LeftButton);
+			press.setScenePos(pos);
+			press.accept();
+			m_diagram->sendEvent(rail, &press);
+			return press.isAccepted();
+		};
+		const QPointF end = rail->terminal1->dockConductor();
+		QVERIFY(taken(end));
+		QetSettings::setDrawnWireJoinsWire(true);
+		QVERIFY(!taken(end));
+		QVERIFY(taken((end + rail->terminal2->dockConductor()) / 2));
 	}
 };
 

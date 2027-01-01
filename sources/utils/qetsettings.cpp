@@ -551,6 +551,18 @@ namespace QetSettings
 		settings.setValue("diagrameditor/ask_signal_name_placing_report", ask);
 	}
 
+	bool drawnWireJoinsWire()
+	{
+		QSettings settings;
+		return settings.value("diagrameditor/drawn_wire_joins_wire", false).toBool();
+	}
+
+	void setDrawnWireJoinsWire(bool join)
+	{
+		QSettings settings;
+		settings.setValue("diagrameditor/drawn_wire_joins_wire", join);
+	}
+
 	bool renumberDevicesByLabel()
 	{
 		QSettings settings;

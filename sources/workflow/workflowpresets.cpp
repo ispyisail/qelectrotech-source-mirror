@@ -119,6 +119,8 @@ namespace {
 			false, false, false, true},
 		{"diagrameditor/ask_signal_name_placing_report",
 			false, false, false, true},
+		{"diagrameditor/drawn_wire_joins_wire",
+			false, false, false, true},
 		{"diagrameditor/renumber_devices_by_label",
 			false, false, false, true},
 		{"diagrameditor/ask_unknown_part",

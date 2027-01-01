@@ -1239,6 +1239,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="m_drawn_wire_join_cb">
+            <property name="text">
+             <string>Join a wire when a new one is drawn to it</string>
+            </property>
+            <property name="toolTip">
+             <string>A new wire let go on another wire branches off there: it runs along the other wire to the nearest of its two terminals, and a dot marks the branch. A terminal that already has a wire can also be grabbed at its end. Unchecked, a wire can only be let go on a terminal.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="m_renumber_devices_cb">
             <property name="text">
              <string>Show Numbering &gt; Renumber devices...</string>
@@ -3212,6 +3222,7 @@
   <tabstop>m_place_panel_devices_by_hand_cb</tabstop>
   <tabstop>m_strip_size_of_parts_cb</tabstop>
   <tabstop>m_ask_signal_name_cb</tabstop>
+  <tabstop>m_drawn_wire_join_cb</tabstop>
   <tabstop>m_renumber_devices_cb</tabstop>
   <tabstop>m_ask_unknown_part_cb</tabstop>
   <tabstop>m_terminals_placed_with_sides_cb</tabstop>

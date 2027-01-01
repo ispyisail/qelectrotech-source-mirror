@@ -120,6 +120,10 @@ namespace QetSettings
 		// others). Off by default.
 	bool refuseReservedSigns();
 	void setRefuseReservedSigns(bool refuse);
+		// A wire let go on another wire branches off there, and the end of a
+		// wire gives way to the terminal under it
+	bool drawnWireJoinsWire();
+	void setDrawnWireJoinsWire(bool join);
 		// The name of a folio report asked when it is placed, in a project
 		// chaining its reports by their label (SignalNameDialog)
 	bool askSignalNamePlacingReport();

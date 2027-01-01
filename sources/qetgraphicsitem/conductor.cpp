@@ -40,6 +40,7 @@
 #include "../wireroute.h"
 #include <QetGraphicsItemModeler/qetgraphicshandleritem.h>
 #include <utils/qetutils.h>
+#include <utils/qetsettings.h>
 #include <wirehops.h>
 #include <bridge/bridgemanager.h>
 #include <QSettings>
@@ -1164,6 +1165,17 @@ void Conductor::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) {
 */
 void Conductor::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
+		//The end of a wire is drawn over its terminal: a wire is started
+		//there, not this one selected
+	if (event->button() == Qt::LeftButton && !event->modifiers()
+			&& QetSettings::drawnWireJoinsWire()) {
+		for (const Terminal *end : {terminal1, terminal2}) {
+			if (QLineF(end->dockConductor(), event->scenePos()).length() <= 3) {
+				event->ignore();
+				return;
+			}
+		}
+	}
 	QGraphicsObject::mousePressEvent(event);
 	m_last_press.start();
 	m_last_press_pos = event->scenePos();
@@ -4006,6 +4018,25 @@ Qt::Corner Conductor::currentPathType() const
 ConductorProfilesGroup Conductor::profiles() const
 {
 	return(conductor_profiles);
+}
+
+/**
+	@brief Conductor::setScenePoints
+	Give this wire its way, as if reshaped by hand. Part of the step which
+	makes the wire: no undo command of its own.
+	@param points in scene coordinates, from terminal1 to terminal2
+*/
+void Conductor::setScenePoints(const QList<QPointF> &points)
+{
+	QList<QPointF> own;
+	for (const QPointF &point : points)
+		own << mapFromScene(point);
+	pointsToSegments(own);
+	segmentsToPath();
+	modified_path = true;
+	saveProfile(false);
+	storePath();
+	calculateTextItemPosition();
 }
 
 /**

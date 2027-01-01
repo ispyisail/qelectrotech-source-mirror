@@ -213,6 +213,7 @@ class Conductor : public QGraphicsObject
 		void setProfile(const ConductorProfile &, Qt::Corner);
 		ConductorProfile profile(Qt::Corner) const;
 		void setProfiles(const ConductorProfilesGroup &);
+		void setScenePoints(const QList<QPointF> &points);
 		ConductorProfilesGroup profiles() const;
 		void calculateTextItemPosition();
 		void updateDefinitionMark();

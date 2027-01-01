@@ -84,9 +84,12 @@ QSet<Terminal *> autoBreakConductors(
 	that have no wire yet, make wires from symbol to symbol in its place,
 	in one undo step. A symbol parts the potential unless it is a terminal
 	block: each side takes the number of the wires it is joined to.
+	@param way the way @a wire was given, in scene coordinates; the wires in
+	its place keep to it. Empty: each finds its own
 	@return true if it did, @a wire is deleted then
 */
-bool drawThroughSymbols(Conductor *wire, Diagram *diagram);
+bool drawThroughSymbols(Conductor *wire, Diagram *diagram,
+			const QList<QPointF> &way = {});
 
 /**
 	@brief numberBrokenConductors

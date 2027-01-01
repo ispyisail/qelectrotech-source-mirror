@@ -28,7 +28,9 @@
 #include <qetgraphicsitem/conductor.h>
 #include <qetgraphicsitem/element.h>
 #include "conductortextitem.h"
+#include <wirebranch.h>
 #include <wiringrules.h>
+#include <utils/qetsettings.h>
 #include <autobreakconductor.h>
 #include <autoconnect.h>
 #include <qetgraphicsitem/terminalelement.h>
@@ -760,6 +762,12 @@ void Terminal::mouseReleaseEvent(QGraphicsSceneMouseEvent *e)
 		//The terminal under the cursor, even when the end of a wire
 		//already on it is drawn over it
 	Terminal *other_terminal = terminalUnder(diagram(), e->scenePos());
+		//Or the end of the wire it is let go on, which it then runs along
+	WireBranch branch;
+	if (!other_terminal && QetSettings::drawnWireJoinsWire()) {
+		branch = wireBranchAt(this, e->scenePos());
+		other_terminal = branch.terminal;
+	}
 	if (!other_terminal) return;
 
 	other_terminal -> m_hovered_color = neutralColor;
@@ -810,7 +818,7 @@ void Terminal::mouseReleaseEvent(QGraphicsSceneMouseEvent *e)
 
 	//Create conductor
 	Conductor *new_conductor = new Conductor(this, other_terminal);
-	if (drawThroughSymbols(new_conductor, diagram()))
+	if (drawThroughSymbols(new_conductor, diagram(), branch.points))
 		return;
 
 	//Get all conductors at the same potential of new conductors
@@ -862,6 +870,8 @@ void Terminal::mouseReleaseEvent(QGraphicsSceneMouseEvent *e)
 	}
 	//Add undo command to the parent diagram
 	diagram() -> undoStack().push(undo);
+	if (branch.points.size() > 2)
+		new_conductor->setScenePoints(branch.points);
 	if (use_properties)
 	{
 		Conductor *other = conductors_list.values().first();
