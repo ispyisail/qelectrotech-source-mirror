@@ -151,6 +151,20 @@ int PlcChannelDialog::currentType() const
 	return int(ios.at(entry.second).type);
 }
 
+/**
+	@return the symbol to draw an entry of @a type of the card picked with:
+	the one the user chose, else that of the card's device type, else that
+	of the collection
+*/
+ElementsLocation PlcChannelDialog::symbolFor(int type) const
+{
+	if (m_symbols.contains(type)) return m_symbols.value(type);
+	const auto io_type = ElementData::PlcIOType(type);
+	const ElementsLocation own = PlcChannelPlacement::typeSymbol(
+				m_entries.value(m_tree->currentItem()).first, io_type);
+	return own.exist() ? own : PlcChannelPlacement::librarySymbol(io_type);
+}
+
 void PlcChannelDialog::currentChanged()
 {
 	const int type = currentType();
@@ -160,12 +174,7 @@ void PlcChannelDialog::currentChanged()
 		m_symbol->clear();
 		return;
 	}
-	if (!m_symbols.contains(type)) {
-		const ElementsLocation found = PlcChannelPlacement::librarySymbol(
-					ElementData::PlcIOType(type));
-		if (found.exist()) m_symbols.insert(type, found);
-	}
-	const ElementsLocation symbol = m_symbols.value(type);
+	const ElementsLocation symbol = symbolFor(type);
 	m_symbol->setText(symbol.exist() ? symbol.name()
 									 : tr("none: choose a PLC channel symbol"));
 }
@@ -192,7 +201,7 @@ void PlcChannelDialog::place()
 	const auto entry = m_entries.value(m_tree->currentItem());
 	if (!entry.first) return;
 	const int type = currentType();
-	if (!m_symbols.value(type).exist()) {
+	if (!symbolFor(type).exist()) {
 		m_message->setText(tr("Choose the symbol to draw this channel with."));
 		return;
 	}
@@ -202,8 +211,7 @@ void PlcChannelDialog::place()
 	for (const auto &io : entry.first->elementData().plcMasterData().ios) {
 		const int other = int(io.type);
 		if (m_symbols.contains(other)) continue;
-		const ElementsLocation found =
-				PlcChannelPlacement::librarySymbol(io.type);
+		const ElementsLocation found = symbolFor(other);
 		if (found.exist()) m_symbols.insert(other, found);
 	}
 	m_card = entry.first;

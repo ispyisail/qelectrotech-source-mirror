@@ -364,6 +364,59 @@ private slots:
 			QVERIFY(!dialog.card());
 		}
 	}
+
+		/// The channel symbol the device type of the card names, in a
+		/// project which follows the device types; cards by their label
+	void theSymbolOfTheDeviceType()
+	{
+		QETProject project;
+		Diagram *diagram = project.addNewDiagram();
+		Element *a1 = card(project, diagram);
+		QVERIFY(a1);
+		DeviceType type;
+		type.name = QStringLiteral("CARD-3DI");
+		DeviceType::Part part;
+		part.role = QStringLiteral("master");
+		part.kind = QStringLiteral("plc");
+		part.symbols << DeviceType::Symbol {
+				QStringLiteral("embed://import/card.elmt"), {}};
+		type.parts << part;
+		part.role = QStringLiteral("slave");
+		part.symbols = {{QStringLiteral("embed://import/point.elmt"), {}}};
+		type.parts << part << part << part;
+		project.setDeviceType(type);
+		DiagramContext info = a1->elementInformations();
+		info.addValue(QStringLiteral("device_type"), type.name);
+		a1->setElementInformations(info);
+
+		const auto symbol = [a1](ElementData::PlcIOType io) {
+			return PlcChannelPlacement::typeSymbol(a1, io);
+		};
+		project.setFollowDeviceTypes(false);
+		QVERIFY(!symbol(ElementData::EntreeDigitale).exist());
+		project.setFollowDeviceTypes(true);
+		QCOMPARE(symbol(ElementData::EntreeDigitale),
+				 location(project, QStringLiteral("point")));
+		QVERIFY(!symbol(ElementData::SortieDigitale).exist());
+
+		Element *a10 = card(project, diagram);
+		Element *a2 = card(project, diagram);
+		info.addValue(QStringLiteral("label"), QStringLiteral("-A10"));
+		a10->setElementInformations(info);
+		info.addValue(QStringLiteral("label"), QStringLiteral("-A2"));
+		a2->setElementInformations(info);
+		PlcChannelDialog dialog(&project);
+		auto *tree = dialog.findChild<QTreeWidget *>(
+					QStringLiteral("plcEntries"));
+		QCOMPARE(tree->topLevelItemCount(), 3);
+		QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("-A1 (folio 1)"));
+		QCOMPARE(tree->topLevelItem(1)->text(0), QStringLiteral("-A2 (folio 1)"));
+		dialog.findChild<QPushButton *>(QStringLiteral("plcPlace"))->click();
+		QCOMPARE(dialog.result(), int(QDialog::Accepted));
+		QCOMPARE(dialog.card(), a1);
+		QCOMPARE(dialog.symbols().value(ElementData::EntreeDigitale),
+				 location(project, QStringLiteral("point")));
+	}
 };
 
 QET_APP_TEST_MAIN(tst_plcchannelplacement)

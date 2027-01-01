@@ -62,6 +62,7 @@ class PlcChannelDialog : public QDialog
 		void chooseSymbol();
 		void place();
 		int currentType() const;
+		ElementsLocation symbolFor(int type) const;
 
 		QPointer<QETProject> m_project;
 		QTreeWidget *m_tree = nullptr;

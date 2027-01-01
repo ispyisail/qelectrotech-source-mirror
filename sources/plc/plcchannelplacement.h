@@ -52,7 +52,8 @@ namespace PlcChannelPlacement
 	QList<int> freeEntries(const Element *card);
 
 		/// The PLC cards of the built folios of @p project that have a
-		/// free entry, folio by folio, each with its free entries
+		/// free entry, folio by folio and by label, each with its free
+		/// entries
 	QList<QPair<Element *, QList<int>>> cardsWithFreeEntries(
 			QETProject *project);
 
@@ -60,6 +61,11 @@ namespace PlcChannelPlacement
 		/// when the collection has it (the split PLC symbols of
 		/// qelectrotech-elements); an invalid location else
 	ElementsLocation librarySymbol(ElementData::PlcIOType type);
+
+		/// The symbol the device type of @p card draws an entry of @p type
+		/// with, in a project which follows the device types; an invalid
+		/// location else
+	ElementsLocation typeSymbol(Element *card, ElementData::PlcIOType type);
 
 		/// Whether @p location is a symbol that can be linked to a card
 		/// entry: a PLC slave

@@ -18,6 +18,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "plcchannelplacement.h"
 
+#include "../devicetype/devicetypeplacement.h"
 #include "../diagram.h"
 #include "../diagramevent/diagrameventaddelement.h"
 #include "../qetgraphicsitem/element.h"
@@ -25,6 +26,7 @@
 #include "../undocommand/linkelementcommand.h"
 
 #include <QApplication>
+#include <QCollator>
 #include <QTimer>
 
 #include <algorithm>
@@ -57,12 +59,21 @@ QList<QPair<Element *, QList<int>>> PlcChannelPlacement::cardsWithFreeEntries(
 {
 	QList<QPair<Element *, QList<int>>> cards;
 	if (!project) return cards;
+	QCollator collator;
+	collator.setNumericMode(true);
 	for (Diagram *diagram : project->diagrams()) {
+		const int first = cards.size();
 		for (Element *element : diagram->elements()) {
 			if (!isCard(element)) continue;
 			const QList<int> free = freeEntries(element);
 			if (!free.isEmpty()) cards.append({element, free});
 		}
+			//The symbols of a folio come in no order: K12 before K13
+		std::sort(cards.begin() + first, cards.end(),
+				  [&collator](const auto &a, const auto &b) {
+			return collator.compare(a.first->actualLabel(),
+									b.first->actualLabel()) < 0;
+		});
 	}
 	return cards;
 }
@@ -92,6 +103,33 @@ ElementsLocation PlcChannelPlacement::librarySymbol(
 	if (!location.exist() || !isChannelSymbol(location))
 		return ElementsLocation();
 	return location;
+}
+
+ElementsLocation PlcChannelPlacement::typeSymbol(
+		Element *card, ElementData::PlcIOType type)
+{
+	QETProject *project = card && card->diagram()
+			? card->diagram()->project() : nullptr;
+	if (!project || !project->followDeviceTypes() || !isCard(card))
+		return ElementsLocation();
+	const DeviceType device = DeviceTypeCheck::checkDevice(card).type;
+		//The channels of the type are the entries of the card, in order
+	QList<int> channels;
+	for (int part = 0 ; part < device.parts.size() ; ++part)
+		if (device.parts.at(part).role == QLatin1String("slave")
+				&& device.parts.at(part).kind == QLatin1String("plc"))
+			channels << part;
+	const auto ios = card->elementData().plcMasterData().ios;
+	for (int i = 0 ; i < ios.size() && i < channels.size() ; ++i) {
+		const int part = channels.at(i);
+		const int ways = device.parts.at(part).symbols.size();
+		for (int way = 0 ; ios.at(i).type == type && way < ways ; ++way) {
+			const ElementsLocation symbol =
+					DeviceTypePlacement::drawingOf(device, part, way, project);
+			if (isChannelSymbol(symbol)) return symbol;
+		}
+	}
+	return ElementsLocation();
 }
 
 bool PlcChannelPlacement::isChannelSymbol(const ElementsLocation &location)
