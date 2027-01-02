@@ -34,12 +34,24 @@ namespace {
 	const QString protective_code = QStringLiteral("GNYE");
 	const QString neutral_code = QStringLiteral("BU");
 
+		/// Whether a pin has PE as a word of its own in its name: PE', PE.4,
+		/// PE_in, AC.PE
+	bool isEarthPin(const QString &pin)
+	{
+		static const QRegularExpression signs(QStringLiteral("[^A-Za-z0-9]+"));
+		for (const QString &word : pin.split(signs, Qt::SkipEmptyParts))
+			if (CableCoreRoles::roleOfName(word) == CableCoreRoles::Role::Protective)
+				return true;
+		return false;
+	}
+
 		/// What the end of a wire is called: its pin, and for a terminal
 		/// (X1:PE) or an arrow to another folio (PE) its own name
 	QStringList namesOf(const Terminal *terminal)
 	{
 		if (!terminal) return {};
-		QStringList names{terminal->baseName()};
+		const QString pin = terminal->baseName();
+		QStringList names{isEarthPin(pin) ? QStringLiteral("PE") : pin};
 		const Element *element = terminal->parentElement();
 		if (element && (element->linkType() & (Element::Terminale | Element::AllReport)))
 			names << element->elementInformations()
@@ -50,16 +62,19 @@ namespace {
 
 		/// Whether the wire ends here on a pin of a device which is no PE
 		/// pin: the coil of a contactor is no earth, the number of a
-		/// terminal says nothing
+		/// terminal and a functional earth say nothing. A name which tells
+		/// nothing, such as 4 or GND, counts as no earth: a green-yellow core
+		/// on a live wire is worse than another color on an earth wire, which
+		/// the user sees and sets
 	bool isOtherPin(const Terminal *terminal)
 	{
 		if (!terminal) return false;
 		const Element *element = terminal->parentElement();
 		if (element && (element->linkType() & (Element::Terminale | Element::AllReport)))
 			return false;
-		return !terminal->baseName().trimmed().isEmpty()
-				&& CableCoreRoles::roleOfName(terminal->baseName())
-					!= CableCoreRoles::Role::Protective;
+		const QString pin = terminal->baseName().trimmed();
+		return !pin.isEmpty() && pin.toUpper() != QLatin1String("FE")
+				&& !isEarthPin(pin);
 	}
 }
 
