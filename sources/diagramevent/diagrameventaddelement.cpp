@@ -818,8 +818,10 @@ void DiagramEventAddElement::addElements(const QList<QPointF> &positions)
 		const QList<QPointer<Element>> placed(added.cbegin(), added.cend());
 		QWidget *view = m_diagram->views().value(0);
 		QTimer::singleShot(0, added.first(), [placed, view]() {
+				//Cancel ends the questions for the whole row
+			QStringList used;
 			for (const QPointer<Element> &report : placed)
-				if (report) SignalNameDialog::askFor(report, view);
+				if (report && !SignalNameDialog::askFor(report, view, &used)) return;
 		});
 	}
 		//Contacts in a row: they may belong to several devices
@@ -829,7 +831,7 @@ void DiagramEventAddElement::addElements(const QList<QPointF> &positions)
 		QWidget *view = m_diagram->views().value(0);
 		QTimer::singleShot(0, added.first(), [placed, view]() {
 			for (const QPointer<Element> &contact : placed)
-				if (contact) ContactDeviceDialog::askFor(contact, view);
+				if (contact && !ContactDeviceDialog::askFor(contact, view)) return;
 		});
 	}
 }

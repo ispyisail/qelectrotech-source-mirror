@@ -15,6 +15,12 @@
 	You should have received a copy of the GNU General Public License
 	along with QElectroTech.  If not, see <http://www.gnu.org/licenses/>.
 */
+#include "undocommand/changeelementinformationcommand.h"
+#include <QPushButton>
+#include <QDialogButtonBox>
+#include <QTimer>
+#include <QLineEdit>
+#include <QComboBox>
 #include "qetapptest.h"
 #include "diagram.h"
 #include "ElementsCollection/xmlelementcollection.h"
@@ -721,6 +727,115 @@ class tst_chainedreportkey : public QObject
 			QCOMPARE(project.chainedReportsKey(), QETProject::ReportLinkKey::Label);
 			QCOMPARE(links(project), before);
 		}
+
+		/// Undo of a new label gives back the link there was: also when both
+		/// reports got it in one step, and when it was no link of the label
+	void undoOfALabelGivesTheLinkBack_data()
+	{
+		QTest::addColumn<bool>("chained");
+		QTest::addColumn<bool>("both");
+		QTest::newRow("both in one step") << true << true;
+		QTest::newRow("one of them") << true << false;
+		QTest::newRow("chained only later") << false << false;
+	}
+	void undoOfALabelGivesTheLinkBack()
+	{
+		QFETCH(bool, chained);
+		QFETCH(bool, both);
+		QETProject project(fixture());
+		const auto pair = reports(project);
+		setLabel(pair.first, QString());
+		setLabel(pair.second, QString());
+		project.setChainedReportsKey(QETProject::ReportLinkKey::Label);
+		project.setChainedReports(chained);
+		pair.first->linkToElement(pair.second);
+		QTest::qWait(20);
+		QVERIFY(!pair.first->isFree());
+		QMap<QPointer<Element>, QPair<DiagramContext, DiagramContext>> changes;
+		for (Element *report : {pair.first, pair.second}) {
+			if (!both && report == pair.second) continue;
+			DiagramContext before = report->elementInformations(), after = before;
+			after.addValue(QStringLiteral("label"), QStringLiteral("L9"));
+			changes.insert(report, {before, after});
+		}
+		auto &stack = pair.first->diagram()->undoStack();
+		stack.push(new ChangeElementInformationCommand(changes));
+		QTest::qWait(20);
+		QCOMPARE(!pair.first->isFree(), !chained || both);
+		project.setChainedReports(true);
+		QTest::qWait(20);
+		stack.undo();
+		QTest::qWait(20);
+		QVERIFY(pair.first->linkedElements().contains(pair.second));
+		stack.redo();
+		QTest::qWait(20);
+		stack.undo();
+		QTest::qWait(20);
+		QVERIFY(pair.first->linkedElements().contains(pair.second));
+	}
+
+		/// A row of reports: the next window does not offer the name just
+		/// given, and Cancel ends the questions
+	void aRowOfReportsGetsItsNames()
+	{
+		QETProject project(fixture());
+		const auto pair = reports(project);
+		project.setChainedReportsKey(QETProject::ReportLinkKey::Label);
+		project.setChainedReports(true);
+		const auto copy = [](Element *of) {
+			int state = 0;
+			Element *element = ElementFactory::Instance()->createElement(of->location(), nullptr, &state);
+			of->diagram()->addItem(element);
+			element->setPos(of->pos() + QPointF(0, 60));
+			return element;
+		};
+		Element *go = copy(pair.first), *come = copy(pair.second);
+		setLabel(pair.first, QStringLiteral("L1"));
+		setLabel(go, QStringLiteral("L2"));
+		setLabel(pair.second, QString());
+		setLabel(come, QString());
+		QTest::qWait(20);
+
+		QStringList used;
+		const auto answer = [](QDialogButtonBox::StandardButton button) {
+			QTimer::singleShot(0, [button]() {
+				QWidget *dialog = QApplication::activeModalWidget();
+				if (dialog) dialog->findChild<QDialogButtonBox *>()->button(button)->click();
+			});
+		};
+		answer(QDialogButtonBox::Ok);
+		QVERIFY(SignalNameDialog::askFor(pair.second, nullptr, &used));
+		answer(QDialogButtonBox::Ok);
+		QVERIFY(SignalNameDialog::askFor(come, nullptr, &used));
+		QCOMPARE(used, QStringList({QStringLiteral("L1"), QStringLiteral("L2")}));
+		QTest::qWait(20);
+		QVERIFY(pair.second->linkedElements().contains(pair.first));
+		QVERIFY(come->linkedElements().contains(go));
+		answer(QDialogButtonBox::Cancel);
+		QVERIFY(!SignalNameDialog::askFor(come, nullptr, &used));
+	}
+
+		/// L1 is typed where L10 waits: it stays L1
+	void theNameStaysAsTyped()
+	{
+		QETProject project(fixture());
+		const auto pair = reports(project);
+		project.setChainedReportsKey(QETProject::ReportLinkKey::Label);
+		setLabel(pair.second, QStringLiteral("L10"));
+		setLabel(pair.first, QString());
+		for (const QString &typed : {QStringLiteral("L1"), QStringLiteral("l10")}) {
+			SignalNameDialog dialog(pair.first);
+			dialog.show();
+			QLineEdit *edit = dialog.findChild<QComboBox *>()->lineEdit();
+			edit->setFocus();
+			edit->selectAll();
+			QTest::keyClicks(edit, typed);
+			QCOMPARE(dialog.name(), typed);
+			QTest::keyClick(edit, Qt::Key_Return);
+			QCOMPARE(dialog.name(), typed);
+			QCOMPARE(dialog.result(), int(QDialog::Accepted));
+		}
+	}
 };
 
 QET_APP_TEST_MAIN(tst_chainedreportkey)

@@ -36,7 +36,8 @@ class SignalNameDialog : public QDialog
 		Q_OBJECT
 
 	public:
-		explicit SignalNameDialog(Element *report, QWidget *parent = nullptr);
+		explicit SignalNameDialog(Element *report, QWidget *parent = nullptr,
+								  const QStringList &used = {});
 		QString name() const;
 
 			/// Whether placing @p symbol asks its signal name
@@ -47,7 +48,11 @@ class SignalNameDialog : public QDialog
 			/// Give @p report the name @p name, in one undo step; false if
 			/// it has it already or the name is empty
 		static bool give(Element *report, const QString &name);
-		static void askFor(Element *report, QWidget *parent = nullptr);
+			/// @return false when Cancel was chosen: nothing more to ask
+			/// for a row. @p used gets the name given; the names in it are
+			/// not proposed, their reports being linked a moment later
+		static bool askFor(Element *report, QWidget *parent = nullptr,
+						   QStringList *used = nullptr);
 
 	private:
 		QComboBox *m_name = nullptr;

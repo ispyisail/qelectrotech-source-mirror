@@ -19,6 +19,7 @@
 #define CONTACTDEVICEDIALOG_H
 
 #include <QDialog>
+#include <QPointer>
 
 class Element;
 class LinkSingleElementWidget;
@@ -38,9 +39,14 @@ class ContactDeviceDialog : public QDialog
 									 QWidget *parent = nullptr);
 
 		static bool asksFor(Element *symbol);
-		static void askFor(Element *contact, QWidget *parent = nullptr);
+			/// @return false when Cancel was chosen: nothing more to ask
+			/// for a row
+		static bool askFor(Element *contact, QWidget *parent = nullptr);
+
+		void accept() override;
 
 	private:
+		QPointer<Element> m_contact;
 		LinkSingleElementWidget *m_device = nullptr;
 };
 

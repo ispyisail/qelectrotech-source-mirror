@@ -46,8 +46,10 @@ namespace
 	@param report : the folio report just placed. One which comes from
 	another folio is proposed the first name waiting for it
 	@param parent : parent widget
+	@param used : names which wait no longer
 */
-SignalNameDialog::SignalNameDialog(Element *report, QWidget *parent) :
+SignalNameDialog::SignalNameDialog(Element *report, QWidget *parent,
+								   const QStringList &used) :
 	QDialog(parent)
 {
 	setWindowTitle(tr("Signal name"));
@@ -55,11 +57,15 @@ SignalNameDialog::SignalNameDialog(Element *report, QWidget *parent) :
 	m_name = new QComboBox(this);
 	m_name->setObjectName(QStringLiteral("signalName"));
 	m_name->setEditable(true);
+		//Or L1 typed becomes the L10 of the list
+	m_name->setCompleter(nullptr);
 	m_name->setMinimumContentsLength(20);
 	m_name->setToolTip(tr("Two folio reports of the same name are linked. The "
 						  "list holds the names which still lack their other "
 						  "end."));
-	m_name->addItems(waitingNames(report));
+	QStringList names = waitingNames(report);
+	for (const QString &name : used) names.removeAll(name);
+	m_name->addItems(names);
 	const QString own = nameOf(report);
 	if (!own.isEmpty())
 		m_name->setEditText(own);
@@ -143,11 +149,13 @@ bool SignalNameDialog::give(Element *report, const QString &name)
 	Ask the name of @p report and give it. Cancel leaves the report as it
 	was placed.
 */
-void SignalNameDialog::askFor(Element *report, QWidget *parent)
+bool SignalNameDialog::askFor(Element *report, QWidget *parent, QStringList *used)
 {
-	if (!report || !report->diagram()) return;
+	if (!report || !report->diagram()) return true;
 	QPointer<Element> placed = report;
-	SignalNameDialog dialog(report, parent);
-	if (dialog.exec() == QDialog::Accepted && placed)
-		give(placed, dialog.name());
+	SignalNameDialog dialog(report, parent, used ? *used : QStringList());
+	if (dialog.exec() != QDialog::Accepted) return false;
+	if (placed) give(placed, dialog.name());
+	if (used) *used << dialog.name();
+	return true;
 }

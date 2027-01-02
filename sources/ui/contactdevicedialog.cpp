@@ -17,6 +17,7 @@
 */
 #include "contactdevicedialog.h"
 
+#include "../devicebyid.h"
 #include "../diagram.h"
 #include "../qetgraphicsitem/element.h"
 #include "../utils/qetsettings.h"
@@ -33,7 +34,8 @@
 	@param parent : parent widget
 */
 ContactDeviceDialog::ContactDeviceDialog(Element *contact, QWidget *parent) :
-	QDialog(parent)
+	QDialog(parent),
+	m_contact(contact)
 {
 	setWindowTitle(tr("Device of the contact"));
 	auto *layout = new QVBoxLayout(this);
@@ -43,13 +45,32 @@ ContactDeviceDialog::ContactDeviceDialog(Element *contact, QWidget *parent) :
 	auto *buttons = new QDialogButtonBox(
 				QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
 	layout->addWidget(buttons);
-	connect(buttons, &QDialogButtonBox::accepted, this, [this]() {
-		m_device->apply();
-		accept();
-	});
+	connect(buttons, &QDialogButtonBox::accepted,
+			this, &ContactDeviceDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 	if (auto *id = m_device->findChild<QLineEdit *>(QStringLiteral("m_id_field")))
 		id->setFocus();
+}
+
+/**
+	Link the contact. Stay open while no device has the ID typed: the
+	reason is shown under it.
+*/
+void ContactDeviceDialog::accept()
+{
+	auto *id = m_device->findChild<QLineEdit *>(QStringLiteral("m_id_field"));
+		//Some systems leave the focus in the field when OK is clicked: the
+		//ID is taken when it leaves
+	if (id) id->clearFocus();
+	const bool typed = id && !id->text().trimmed().isEmpty();
+	m_device->apply();
+	if (typed && m_contact && m_contact->isFree()
+		&& DeviceById::waitingId(m_contact).isEmpty()) {
+		id->setFocus();
+		id->selectAll();
+		return;
+	}
+	QDialog::accept();
 }
 
 /**
@@ -67,9 +88,9 @@ bool ContactDeviceDialog::asksFor(Element *symbol)
 	Ask the device of @p contact and link it. Cancel leaves the contact as
 	it was placed.
 */
-void ContactDeviceDialog::askFor(Element *contact, QWidget *parent)
+bool ContactDeviceDialog::askFor(Element *contact, QWidget *parent)
 {
-	if (!contact || !contact->diagram()) return;
+	if (!contact || !contact->diagram()) return true;
 	ContactDeviceDialog dialog(contact, parent);
-	dialog.exec();
+	return dialog.exec() == QDialog::Accepted;
 }

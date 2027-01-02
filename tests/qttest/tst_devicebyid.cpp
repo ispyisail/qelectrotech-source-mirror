@@ -646,6 +646,30 @@ class tst_devicebyid : public QObject
 		LinkSingleElementWidget link(report);
 		QVERIFY(field(&link)->isHidden());
 	}
+
+		/// OK with an ID no device has: the window stays, with the reason
+	void unknownDeviceKeepsTheWindowOpen()
+	{
+		Plant plant;
+		ContactDeviceDialog dialog(plant.contact);
+		dialog.show();
+		dialog.activateWindow();
+		QVERIFY(QTest::qWaitForWindowActive(&dialog));
+		QLineEdit *edit = field(&dialog);
+		edit->setFocus();
+		QTest::keyClicks(edit, QStringLiteral("K99"));
+		dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+		QVERIFY(dialog.isVisible());
+		QVERIFY(plant.contact->isFree());
+		auto *message = dialog.findChild<QLabel *>(QStringLiteral("m_id_message"));
+		QVERIFY(message && message->isVisible());
+		QVERIFY(message->text().contains(QStringLiteral("K99")));
+			//Without an ID it closes, the contact as it was
+		edit->clear();
+		dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+		QVERIFY(!dialog.isVisible());
+		QCOMPARE(dialog.result(), int(QDialog::Accepted));
+	}
 };
 
 QET_APP_TEST_MAIN(tst_devicebyid)
