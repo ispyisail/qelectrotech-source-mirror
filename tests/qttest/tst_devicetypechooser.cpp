@@ -153,10 +153,26 @@ class tst_devicetypechooser : public QObject
 		QVERIFY(DeviceTypeLibrary::save(changed));
 		dialog.setFilter(QStringLiteral("brake"));
 		const QStringList found = dialog.shown();
+			//And one written in place, which leaves the time of the folder
+		changed.names.insert(QStringLiteral("en"), QStringLiteral("Clutch"));
+		const QString path = QDir(DeviceTypeLibrary::folder()).filePath(
+					DeviceTypeLibrary::fileName(names.first()));
+		QVERIFY(QFileInfo::exists(path));
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::ReadOnly));
+		const QByteArray text = file.readAll().replace("Brake", "Clutch");
+		file.close();
+		QTest::qWait(50);
+		QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+		file.write(text);
+		file.close();
+		dialog.setFilter(QStringLiteral("clutch"));
+		const QStringList in_place = dialog.shown();
 
 		for (const QString &name : std::as_const(names))
 			QVERIFY(DeviceTypeLibrary::remove(name));
 		QCOMPARE(found, QStringList({names.first()}));
+		QCOMPARE(in_place, QStringList({names.first()}));
 			//Reading the library for each type listed took 300 times as long
 		QVERIFY2(taken < 3000, qPrintable(QStringLiteral("%1 ms").arg(taken)));
 	}

@@ -31,6 +31,7 @@
 #include <QCheckBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileInfo>
 #include <QHash>
 #include <QLabel>
@@ -49,17 +50,22 @@ namespace
 		return list;
 	}
 
-		/// The user's library, read again only when its folder has changed:
-		/// it may hold hundreds of types, and the list asks for each
-	const QHash<QString, DeviceType> &library()
+		/// The user's library, read again only when one of its files has
+		/// changed: it may hold hundreds of types. The folder's own time does
+		/// not tell of a type saved in place. With @p look false it is as it
+		/// was last seen: the list asks for each type
+	const QHash<QString, DeviceType> &library(bool look = true)
 	{
 		static QHash<QString, DeviceType> types;
-		static QString read_folder;
-		static QDateTime read_at;
-		const QFileInfo info(DeviceTypeLibrary::folder());
-		if (read_folder != info.filePath() || read_at != info.lastModified()) {
-			read_folder = info.filePath();
-			read_at = info.lastModified();
+		static QStringList read;
+		if (!look) return types;
+		QStringList files;
+		const QDir folder(DeviceTypeLibrary::folder());
+		for (const QFileInfo &file : folder.entryInfoList(QDir::Files, QDir::Name))
+			files << QStringLiteral("%1 %2 %3").arg(file.filePath())
+					 .arg(file.size()).arg(file.lastModified().toMSecsSinceEpoch());
+		if (read != files) {
+			read = files;
 			types.clear();
 			for (const QString &name : DeviceTypeLibrary::names())
 				types.insert(name, DeviceTypeLibrary::load(name));
@@ -75,7 +81,7 @@ namespace
 	DeviceType typeNamed(QETProject *project, const QString &name)
 	{
 		const DeviceType own = project ? project->deviceType(name) : DeviceType();
-		return own.isNull() ? library().value(name) : own;
+		return own.isNull() ? library(false).value(name) : own;
 	}
 
 		/// Whether @p type is one for a connector: a part of role terminal,
@@ -205,7 +211,8 @@ QStringList DeviceTypeChooser::candidates(Element *symbol, bool all)
 	if (QETProject *project = projectOf(symbol))
 		for (const DeviceType &type : project->deviceTypes())
 			if (all || drawsHead(symbol, type)) project_names << type.name;
-	for (auto it = library().cbegin() ; it != library().cend() ; ++it)
+	const QHash<QString, DeviceType> &types = library();
+	for (auto it = types.cbegin() ; it != types.cend() ; ++it)
 		if (!project_names.contains(it.key()) && (all || drawsHead(symbol, it.value())))
 			library_names << it.key();
 	project_names.sort(Qt::CaseInsensitive);
@@ -224,7 +231,8 @@ QStringList DeviceTypeChooser::connectorCandidates(QETProject *project, bool all
 	if (project)
 		for (const DeviceType &type : project->deviceTypes())
 			if (all || hasPins(type)) project_names << type.name;
-	for (auto it = library().cbegin() ; it != library().cend() ; ++it)
+	const QHash<QString, DeviceType> &types = library();
+	for (auto it = types.cbegin() ; it != types.cend() ; ++it)
 		if (!project_names.contains(it.key()) && (all || hasPins(it.value())))
 			library_names << it.key();
 	project_names.sort(Qt::CaseInsensitive);
