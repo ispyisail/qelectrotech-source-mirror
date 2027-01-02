@@ -1136,6 +1136,40 @@ private slots:
 		}
 	}
 
+		/// The wire below ends under the symbol, at a pin there: met from
+		/// above, not from outside over that other symbol
+	void aBranchRoundToTheEndOfAWire()
+	{
+		QetSettings::setDrawnWireJoinsWire(true);
+		const auto off = qScopeGuard([]() {QetSettings::setDrawnWireJoinsWire(false);});
+		for (const bool to_right : {true, false}) {
+			m_y += 400;
+			const qreal away = to_right ? 300 : -300;
+			Element *low = put(QStringLiteral("lying"), {600, m_y + 150});
+			Element *far = put(QStringLiteral("lying"), {600 + away, m_y + 150});
+			Conductor *rail = wire(to_right ? low : far, to_right ? far : low);
+			const QPointF end_1 = rail->terminal1->dockConductor();
+			const QPointF end_2 = rail->terminal2->dockConductor();
+			const QPointF near = qAbs(end_1.x() - 600) < qAbs(end_2.x() - 600) ? end_1 : end_2;
+			const QPointF let_go = near + QPointF(to_right ? 10 : -10, 0);
+			Element *load = put(QStringLiteral("upright"), {let_go.x(), m_y});
+			Terminal *top = load->terminals().at(0);
+			drawTo(top, let_go);
+			QCOMPARE(top->conductors().size(), 1);
+			const QList<QPointF> way = top->conductors().first()->scenePoints();
+			for (int i = 2 ; i < way.size() ; ++i)
+				QVERIFY(QPointF::dotProduct(way.at(i) - way.at(i - 1),
+											way.at(i - 1) - way.at(i - 2)) >= 0);
+			QVERIFY(way.contains(let_go));
+			for (int i = 1 ; i < way.size() ; ++i) {
+				const QRectF stretch = QRectF(way.at(i - 1), way.at(i)).normalized().adjusted(-1, -1, 1, 1);
+				for (const Terminal *pin : low->terminals())
+					if (pin->dockConductor() != near) QVERIFY(!stretch.contains(pin->dockConductor()));
+				QVERIFY(!stretch.contains(load->terminals().at(1)->dockConductor()));
+			}
+		}
+	}
+
 		/// What a cable says of its core is not for a wire branched off it
 	void aBranchOfACoreIsNoCore()
 	{

@@ -56,10 +56,12 @@ namespace {
 		terminal, past the side of the symbol, and back; straight it would
 		run through the symbol and over its other pins. Empty when the
 		target is not behind. Another wire which runs the way the terminal
-		looks (@a along) is met from the side, not run along.
+		looks (@a along) is met from the side, not run along. One across,
+		with the stretch @a a - @a b, which does not reach past the side of
+		the symbol is met at the target, not from outside over its end.
 	*/
 	QList<QPointF> wayRound(const Terminal *from, const QPointF &target,
-							bool along)
+							bool along, const QPointF &a, const QPointF &b)
 	{
 		constexpr qreal step = 10;
 		const Qet::Orientation orientation = from->orientation();
@@ -95,8 +97,18 @@ namespace {
 			side = end.x();
 		}
 		const qreal before = dock.y() + out * step;
-		QList<QPointF> way {dock, {dock.x(), before}, {side, before},
-							{side, end.y()}};
+		QList<QPointF> way {dock, {dock.x(), before}, {side, before}};
+		const QPointF corner = turned({side, end.y()});
+		const qreal edge = out < 0 ? turned(body.bottomRight()).y()
+								   : turned(body.topLeft()).y();
+		const qreal room = (edge - end.y()) * out;
+		if (!along && side != end.x() && room > 0
+				&& QLineF(corner, pointOn(a, b, corner, corner)).length() > 0.01) {
+			const qreal near = end.y() + out * qMin(step, room / 2);
+			way << QPointF(side, near) << QPointF(end.x(), near);
+		} else {
+			way << QPointF(side, end.y());
+		}
 		if (way.last() != end)
 			way << end;
 		for (QPointF &point : way)
@@ -104,16 +116,19 @@ namespace {
 		return way;
 	}
 
-		/// The way from @a from to @a target on a stretch of a wire
+		/// The way from @a from to @a target on the stretch @a a - @a b of a
+		/// wire
 	QList<QPointF> wayTo(const Terminal *from, const QPointF &target,
-						 bool stretch_is_upright)
+						 const QPointF &a, const QPointF &b)
 	{
 		const QPointF dock = from->dockConductor();
 		const Qet::Orientation orientation = from->orientation();
 		const bool upright =
 				orientation == Qet::North || orientation == Qet::South;
+		const bool stretch_is_upright =
+				qAbs(a.x() - b.x()) < qAbs(a.y() - b.y());
 		const QList<QPointF> round =
-				wayRound(from, target, upright == stretch_is_upright);
+				wayRound(from, target, upright == stretch_is_upright, a, b);
 		if (!round.isEmpty())
 			return round;
 		if (qFuzzyIsNull(dock.x() - target.x())
@@ -173,9 +188,7 @@ WireBranch wireBranchAt(Terminal *from, const QPointF &pos)
 		return {};
 
 	const QPointF a = points.at(stretch - 1), b = points.at(stretch);
-	QList<QPointF> start = wayTo(
-				from, target,
-				qAbs(a.x() - b.x()) < qAbs(a.y() - b.y()));
+	QList<QPointF> start = wayTo(from, target, a, b);
 
 		//One which went round the symbol may meet the wire before the point
 		//it was let go on: it ends there, and does not run along to it
