@@ -24,9 +24,9 @@
 #include "../qetgraphicsitem/element.h"
 #include "../qetproject.h"
 #include "../undocommand/linkelementcommand.h"
+#include "../utils/qetutils.h"
 
 #include <QApplication>
-#include <QCollator>
 #include <QTimer>
 
 #include <algorithm>
@@ -59,8 +59,6 @@ QList<QPair<Element *, QList<int>>> PlcChannelPlacement::cardsWithFreeEntries(
 {
 	QList<QPair<Element *, QList<int>>> cards;
 	if (!project) return cards;
-	QCollator collator;
-	collator.setNumericMode(true);
 	for (Diagram *diagram : project->diagrams()) {
 		const int first = cards.size();
 		for (Element *element : diagram->elements()) {
@@ -70,9 +68,9 @@ QList<QPair<Element *, QList<int>>> PlcChannelPlacement::cardsWithFreeEntries(
 		}
 			//The symbols of a folio come in no order: K12 before K13
 		std::sort(cards.begin() + first, cards.end(),
-				  [&collator](const auto &a, const auto &b) {
-			return collator.compare(a.first->actualLabel(),
-									b.first->actualLabel()) < 0;
+				  [](const auto &a, const auto &b) {
+			return QETUtils::naturalLessThan(a.first->actualLabel(),
+											 b.first->actualLabel());
 		});
 	}
 	return cards;
@@ -105,13 +103,13 @@ ElementsLocation PlcChannelPlacement::librarySymbol(
 	return location;
 }
 
-ElementsLocation PlcChannelPlacement::typeSymbol(
-		Element *card, ElementData::PlcIOType type)
+QHash<int, ElementsLocation> PlcChannelPlacement::typeSymbols(Element *card)
 {
+	QHash<int, ElementsLocation> symbols;
 	QETProject *project = card && card->diagram()
 			? card->diagram()->project() : nullptr;
 	if (!project || !project->followDeviceTypes() || !isCard(card))
-		return ElementsLocation();
+		return symbols;
 	const DeviceType device = DeviceTypeCheck::checkDevice(card).type;
 		//The channels of the type are the entries of the card, in order
 	QList<int> channels;
@@ -123,12 +121,24 @@ ElementsLocation PlcChannelPlacement::typeSymbol(
 	for (int i = 0 ; i < ios.size() && i < channels.size() ; ++i) {
 		const int part = channels.at(i);
 		const int ways = device.parts.at(part).symbols.size();
-		for (int way = 0 ; ios.at(i).type == type && way < ways ; ++way) {
+		for (int way = 0 ; way < ways && !symbols.contains(i) ; ++way) {
 			const ElementsLocation symbol =
 					DeviceTypePlacement::drawingOf(device, part, way, project);
-			if (isChannelSymbol(symbol)) return symbol;
+			if (isChannelSymbol(symbol)) symbols.insert(i, symbol);
 		}
 	}
+	return symbols;
+}
+
+ElementsLocation PlcChannelPlacement::typeSymbol(
+		Element *card, ElementData::PlcIOType type)
+{
+	const QHash<int, ElementsLocation> symbols = typeSymbols(card);
+	if (symbols.isEmpty()) return ElementsLocation();
+	const auto ios = card->elementData().plcMasterData().ios;
+	for (int i = 0 ; i < ios.size() ; ++i)
+		if (ios.at(i).type == type && symbols.contains(i))
+			return symbols.value(i);
 	return ElementsLocation();
 }
 
@@ -186,8 +196,7 @@ bool PlcChannelSequence::placeEntry(int index)
 	if (!m_card || !m_diagram) return false;
 	const auto ios = m_card->elementData().plcMasterData().ios;
 	if (index < 0 || index >= ios.size()) return false;
-	const ElementsLocation symbol =
-			m_symbols.value(int(ios.at(index).type));
+	const ElementsLocation symbol = symbolOf(index);
 		//Told whether the channel was dropped, or the placing given up
 	QPointer<PlcChannelSequence> self = this;
 	DiagramEventAddElement *placing = PlcChannelPlacement::begin(
@@ -210,6 +219,19 @@ bool PlcChannelSequence::placeEntry(int index)
 }
 
 /**
+	@return the symbol to draw @p entry with: its own, else the one for its
+	type; an invalid location when there is none
+*/
+ElementsLocation PlcChannelSequence::symbolOf(int entry) const
+{
+	if (m_entry_symbols.contains(entry)) return m_entry_symbols.value(entry);
+	if (!m_card) return ElementsLocation();
+	const auto ios = m_card->elementData().plcMasterData().ios;
+	return entry < 0 || entry >= ios.size()
+			? ElementsLocation() : m_symbols.value(int(ios.at(entry).type));
+}
+
+/**
 	@brief PlcChannelSequence::nextEntry
 	@return the next free entry of the card after the last one placed,
 	else the first free one, which has a symbol for its type; -1 when
@@ -218,12 +240,11 @@ bool PlcChannelSequence::placeEntry(int index)
 int PlcChannelSequence::nextEntry() const
 {
 	if (!m_card) return -1;
-	const auto ios = m_card->elementData().plcMasterData().ios;
 	QList<int> free = PlcChannelPlacement::freeEntries(m_card);
 	std::stable_partition(free.begin(), free.end(),
 						  [this](int entry) {return entry > m_entry;});
 	for (int entry : std::as_const(free))
-		if (m_symbols.value(int(ios.at(entry).type)).exist())
+		if (symbolOf(entry).exist())
 			return entry;
 	return -1;
 }
@@ -236,10 +257,9 @@ int PlcChannelSequence::nextEntry() const
 int PlcChannelSequence::skippedEntries() const
 {
 	if (!m_card) return 0;
-	const auto ios = m_card->elementData().plcMasterData().ios;
 	int skipped = 0;
 	for (int entry : PlcChannelPlacement::freeEntries(m_card))
-		if (!m_symbols.value(int(ios.at(entry).type)).exist())
+		if (!symbolOf(entry).exist())
 			++skipped;
 	return skipped;
 }

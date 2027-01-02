@@ -455,6 +455,55 @@ private slots:
 		QCOMPARE(dialog.symbols().value(ElementData::EntreeDigitale),
 				 location(project, QStringLiteral("point")));
 	}
+
+		/// A type whose channels are drawn with several symbols: each entry
+		/// with its own
+	void eachEntryHasTheSymbolOfItsChannel()
+	{
+		QETProject project;
+		Diagram *diagram = project.addNewDiagram();
+		Element *a1 = card(project, diagram);
+		QVERIFY(define(project, QStringLiteral("point2"), QStringLiteral("slave"), QStringLiteral("plc")));
+		DeviceType type;
+		type.name = QStringLiteral("CARD-X");
+		DeviceType::Part part;
+		part.role = QStringLiteral("master");
+		part.kind = QStringLiteral("plc");
+		part.symbols << DeviceType::Symbol {QStringLiteral("embed://import/card.elmt"), {}};
+		type.parts << part;
+		part.role = QStringLiteral("slave");
+		part.symbols = {{QStringLiteral("embed://import/point.elmt"), {}}};
+		type.parts << part;
+		part.symbols = {{QStringLiteral("embed://import/point2.elmt"), {}}};
+		type.parts << part << part;
+		project.setDeviceType(type);
+		DiagramContext info = a1->elementInformations();
+		info.addValue(QStringLiteral("device_type"), type.name);
+		a1->setElementInformations(info);
+		project.setFollowDeviceTypes(true);
+		QETApp::registerProject(&project);
+		const auto registered = qScopeGuard([&project]() {QETApp::unregisterProject(&project);});
+
+		PlcChannelDialog dialog(&project);
+		auto *tree = dialog.findChild<QTreeWidget *>(QStringLiteral("plcEntries"));
+		tree->setCurrentItem(tree->topLevelItem(0)->child(2));
+		dialog.findChild<QPushButton *>(QStringLiteral("plcPlace"))->click();
+		const auto symbols = dialog.entrySymbols();
+		QVERIFY(symbols.value(0).toString().endsWith(QLatin1String("/point.elmt")));
+		QVERIFY(symbols.value(1).toString().endsWith(QLatin1String("/point2.elmt")));
+		QVERIFY(symbols.value(2).toString().endsWith(QLatin1String("/point2.elmt")));
+
+			//And that is what is placed
+		auto *sequence = new PlcChannelSequence(a1, dialog.entry(), dialog.symbols(),
+												diagram, {300, 300}, false);
+		sequence->setEntrySymbols(symbols);
+		QVERIFY(sequence->start());
+		click(diagram, {300, 300});
+		QCoreApplication::processEvents();
+		const Element *placed = slaveAt(a1, 2);
+		QVERIFY(placed);
+		QVERIFY(placed->location().toString().endsWith(QLatin1String("/point2.elmt")));
+	}
 };
 
 QET_APP_TEST_MAIN(tst_plcchannelplacement)

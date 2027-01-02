@@ -102,6 +102,10 @@ QHash<int, ElementsLocation> PlcChannelDialog::symbols() const
 {
 	return m_symbols;
 }
+QHash<int, ElementsLocation> PlcChannelDialog::entrySymbols() const
+{
+	return m_entry_symbols;
+}
 bool PlcChannelDialog::goOn() const { return m_go_on->isChecked(); }
 
 void PlcChannelDialog::fill()
@@ -165,6 +169,22 @@ ElementsLocation PlcChannelDialog::symbolFor(int type) const
 	return own.exist() ? own : PlcChannelPlacement::librarySymbol(io_type);
 }
 
+/**
+	@return the symbol to draw the entry picked with: the one the user
+	chose, else the one its device type gives this very entry
+*/
+ElementsLocation PlcChannelDialog::currentSymbol() const
+{
+	const int type = currentType();
+	if (!m_symbols.contains(type)) {
+		const auto entry = m_entries.value(m_tree->currentItem());
+		const ElementsLocation own =
+				PlcChannelPlacement::typeSymbols(entry.first).value(entry.second);
+		if (own.exist()) return own;
+	}
+	return symbolFor(type);
+}
+
 void PlcChannelDialog::currentChanged()
 {
 	const int type = currentType();
@@ -174,7 +194,7 @@ void PlcChannelDialog::currentChanged()
 		m_symbol->clear();
 		return;
 	}
-	const ElementsLocation symbol = symbolFor(type);
+	const ElementsLocation symbol = currentSymbol();
 	m_symbol->setText(symbol.exist() ? symbol.name()
 									 : tr("none: choose a PLC channel symbol"));
 }
@@ -200,15 +220,18 @@ void PlcChannelDialog::place()
 {
 	const auto entry = m_entries.value(m_tree->currentItem());
 	if (!entry.first) return;
-	const int type = currentType();
-	if (!symbolFor(type).exist()) {
+	if (!currentSymbol().exist()) {
 		m_message->setText(tr("Choose the symbol to draw this channel with."));
 		return;
 	}
+	const auto ios = entry.first->elementData().plcMasterData().ios;
+	m_entry_symbols = PlcChannelPlacement::typeSymbols(entry.first);
+	for (int i = 0 ; i < ios.size() ; ++i)
+		if (m_symbols.contains(int(ios.at(i).type))) m_entry_symbols.remove(i);
 		//The other types of the card's entries take the symbol of the
-		//collection, when there is one, so that going on does not stop
-		//at the first entry of another type
-	for (const auto &io : entry.first->elementData().plcMasterData().ios) {
+		//device type or the collection, when there is one, so that going
+		//on does not stop at the first entry of another type
+	for (const auto &io : ios) {
 		const int other = int(io.type);
 		if (m_symbols.contains(other)) continue;
 		const ElementsLocation found = symbolFor(other);

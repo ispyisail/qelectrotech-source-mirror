@@ -62,9 +62,13 @@ namespace PlcChannelPlacement
 		/// qelectrotech-elements); an invalid location else
 	ElementsLocation librarySymbol(ElementData::PlcIOType type);
 
-		/// The symbol the device type of @p card draws an entry of @p type
-		/// with, in a project which follows the device types; an invalid
-		/// location else
+		/// The symbol the device type of @p card draws each of its entries
+		/// with, in a project which follows the device types; the entries
+		/// without one are left out
+	QHash<int, ElementsLocation> typeSymbols(Element *card);
+
+		/// That of its first entry of @p type; an invalid location when
+		/// there is none
 	ElementsLocation typeSymbol(Element *card, ElementData::PlcIOType type);
 
 		/// Whether @p location is a symbol that can be linked to a card
@@ -95,6 +99,10 @@ class PlcChannelSequence : public QObject
 						   const QHash<int, ElementsLocation> &symbols,
 						   Diagram *diagram, QPointF pos,
 						   bool go_on, QObject *parent = nullptr);
+			/// The entries drawn with a symbol of their own, whatever the
+			/// one for their type
+		void setEntrySymbols(const QHash<int, ElementsLocation> &symbols)
+		{m_entry_symbols = symbols;}
 			/// Start placing the first entry; false when it cannot be
 		bool start();
 
@@ -110,12 +118,14 @@ class PlcChannelSequence : public QObject
 		void placingEnded();
 		bool folioShown() const;
 		void finish();
+		ElementsLocation symbolOf(int entry) const;
 		int nextEntry() const;
 		int skippedEntries() const;
 
 		QPointer<Element> m_card;
 		int m_entry = -1;
 		QHash<int, ElementsLocation> m_symbols;
+		QHash<int, ElementsLocation> m_entry_symbols;
 		QPointer<Diagram> m_diagram;
 		QPointF m_pos;
 		bool m_go_on = true;

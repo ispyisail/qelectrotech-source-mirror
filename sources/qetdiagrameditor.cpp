@@ -1833,6 +1833,7 @@ void QETDiagramEditor::setUpActions()
 		auto *sequence = new PlcChannelSequence(dialog.card(), dialog.entry(),
 												dialog.symbols(), view->diagram(),
 												pos, dialog.goOn(), this);
+		sequence->setEntrySymbols(dialog.entrySymbols());
 		connect(sequence, &PlcChannelSequence::finished, this,
 				[this](int placed, int skipped) {
 				//Given up before the first drop: nothing to report

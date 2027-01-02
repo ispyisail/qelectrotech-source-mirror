@@ -53,6 +53,9 @@ class PlcChannelDialog : public QDialog
 			/// The symbol chosen for each type of entry
 			/// (ElementData::PlcIOType)
 		QHash<int, ElementsLocation> symbols() const;
+			/// The symbols of the card's own entries, as its device type
+			/// draws them, without those of a type a symbol was chosen for
+		QHash<int, ElementsLocation> entrySymbols() const;
 			/// Whether the next free entry of the card follows
 		bool goOn() const;
 
@@ -63,6 +66,7 @@ class PlcChannelDialog : public QDialog
 		void place();
 		int currentType() const;
 		ElementsLocation symbolFor(int type) const;
+		ElementsLocation currentSymbol() const;
 
 		QPointer<QETProject> m_project;
 		QTreeWidget *m_tree = nullptr;
@@ -73,6 +77,7 @@ class PlcChannelDialog : public QDialog
 		QCheckBox *m_go_on = nullptr;
 		QHash<QTreeWidgetItem *, QPair<QPointer<Element>, int>> m_entries;
 		QHash<int, ElementsLocation> m_symbols;
+		QHash<int, ElementsLocation> m_entry_symbols;
 		QPointer<Element> m_card;
 		int m_entry = -1;
 };
