@@ -3311,6 +3311,54 @@ private slots:
 								 "panel_layout_check", "panel_heat_balance"})
 			QVERIFY2(menu->findChild<QAction *>(QLatin1String(name)), name);
 	}
+
+		/// Symbols with one label: as many devices whatever the order they
+		/// were drawn in
+	void symbolsOfOneDeviceInAnyOrder()
+	{
+		const bool sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {PanelFootprint::setEnabled(sync);});
+		surface();
+		Diagram *schematic = project()->addNewDiagram();
+		const auto draw = [&](const QString &label, const QString &pin, int x) {
+			const QString file = QStringLiteral("any_order_") + pin;
+			auto *collection = project()->embeddedElementCollection();
+			if (!collection->exist(QStringLiteral("import/%1.elmt").arg(file))) {
+				QDomDocument definition;
+				definition.setContent(QString(R"(<definition type="element" link_type="simple" uuid="%1" width="20" height="40" hotspot_x="10" hotspot_y="20">
+<names><name lang="en">Plug</name></names>
+<description><terminal x="0" y="20" orientation="s" name="%2" uuid="%3"/></description></definition>)")
+						.arg(QUuid::createUuid().toString(), pin, QUuid::createUuid().toString()));
+				collection->addElementDefinition(QStringLiteral("import"), file, definition.documentElement());
+			}
+			int state = 0;
+			Element *plug = ElementFactory::Instance()->createElement(
+					ElementsLocation(QStringLiteral("embed://import/%1.elmt").arg(file), project()), nullptr, &state);
+			QVERIFY(plug && !state);
+			schematic->addItem(plug);
+			plug->setPos(x, 20);
+			auto info = plug->elementInformations();
+			info.addValue(QETInformation::ELMT_LABEL, label);
+			info.addValue(QETInformation::ELMT_DEVICE_TYPE, "PLUG");
+			info.addValue(QETInformation::ELMT_MANUFACTURER_REF, "56P");
+			info.addValue(QETInformation::ELMT_WIDTH, "30");
+			info.addValue(QETInformation::ELMT_HEIGHT, "47");
+			plug->setElementInformations(info);
+		};
+		PanelFootprint::setEnabled(true);
+			//Two with the pin B are two devices, and A belongs to one of them
+		const QList<QPair<QStringList, int>> orders{
+			{{"A","B","B"}, 2}, {{"B","A","B"}, 2}, {{"B","B","A"}, 2}, {{"A","B"}, 1}};
+		for (int i = 0 ; i < orders.size() ; ++i) {
+			const QString label = QStringLiteral("ANYORDER%1").arg(i);
+			int x = 20;
+			for (const QString &pin : orders.at(i).first) draw(label, pin, x += 50);
+			int found = 0;
+			for (const auto &candidate : PanelBuilder::candidates(m_folio))
+				found += candidate.label == label;
+			QCOMPARE(found, orders.at(i).second);
+		}
+	}
 };
 
 QET_APP_TEST_MAIN(tst_panellayout)

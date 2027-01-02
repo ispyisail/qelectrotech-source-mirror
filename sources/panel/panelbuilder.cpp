@@ -447,6 +447,8 @@ QList<PanelBuilder::Candidate> PanelBuilder::candidates(Diagram *diagram)
 			return placedIds.contains(c.element->uuid());
 		};
 		QList<Candidate> kept;
+			// the pins of each one kept with those which went into it
+		QList<QSet<QString>> taken;
 		for (const Candidate &c : std::as_const(out)) {
 			const QSet<QString> own = pins(c);
 			const auto same = [&](const Candidate &o) {
@@ -456,13 +458,19 @@ QList<PanelBuilder::Candidate> PanelBuilder::candidates(Diagram *diagram)
 					if (said(c, key).isEmpty() || said(o, key) != said(c, key)) return false;
 					// the place may be that of a structure box round one of them
 				if (DuplicateLabels::place(o.element) != DuplicateLabels::place(c.element)) return false;
-				const QSet<QString> other = pins(o);
+				const QSet<QString> other = taken.at(int(&o - kept.constData()));
 				return !other.isEmpty() && !other.intersects(own);
 			};
-			const auto it = names.value(c.label) < 2 ? kept.end()
-					: std::find_if(kept.begin(), kept.end(), same);
-			if (it == kept.end()) kept << c;
-			else if (isPlaced(c) && !isPlaced(*it)) *it = c;
+			const auto it = names.value(c.label) < 2 ? kept.cend()
+					: std::find_if(kept.cbegin(), kept.cend(), same);
+			if (it == kept.cend()) {
+				kept << c;
+				taken << own;
+				continue;
+			}
+			const int at = int(it - kept.cbegin());
+			taken[at] += own;
+			if (isPlaced(c) && !isPlaced(kept.at(at))) kept[at] = c;
 		}
 		out = kept;
 		for (auto &candidate : out)
