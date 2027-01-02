@@ -22,6 +22,7 @@
 #include <conductorcolorcodes.h>
 #include <qetproject.h>
 #include <QPropertyUndoCommand/qpropertyundocommand.h>
+#include <autoconnect.h>
 #include <autoNum/numerotationcontextcommands.h>
 #include <conductorautonumerotation.h>
 #include <conductorsegment.h>
@@ -1166,9 +1167,11 @@ void Conductor::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) {
 void Conductor::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
 		//The end of a wire is drawn over its terminal: a wire is started
-		//there, not this one selected
+		//there, not this one selected. Unless the wires are laid by
+		//themselves: then the terminal starts none
 	if (event->button() == Qt::LeftButton && !event->modifiers()
-			&& QetSettings::drawnWireJoinsWire()) {
+			&& QetSettings::drawnWireJoinsWire()
+			&& !AutoConnect::isOn(diagram())) {
 		for (const Terminal *end : {terminal1, terminal2}) {
 			if (QLineF(end->dockConductor(), event->scenePos()).length() <= 3) {
 				event->ignore();

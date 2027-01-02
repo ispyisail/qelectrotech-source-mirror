@@ -15,6 +15,8 @@
 	You should have received a copy of the GNU General Public License
 	along with QElectroTech.  If not, see <http://www.gnu.org/licenses/>.
 */
+#include <QScopeGuard>
+#include <QToolTip>
 #include "qetapptest.h"
 #include "ElementsCollection/elementslocation.h"
 #include "ElementsCollection/xmlelementcollection.h"
@@ -1073,6 +1075,105 @@ private slots:
 		QetSettings::setDrawnWireJoinsWire(true);
 		QVERIFY(!taken(end));
 		QVERIFY(taken((end + rail->terminal2->dockConductor()) / 2));
+	}
+
+		/// Drawn from the pin on top to a wire below: round the symbol, not
+		/// through it and over its other pin
+	void aBranchGoesRoundItsOwnSymbol()
+	{
+		QetSettings::setDrawnWireJoinsWire(true);
+		const auto off = qScopeGuard([]() {QetSettings::setDrawnWireJoinsWire(false);});
+		Element *left = put(QStringLiteral("lying"), {100, m_y});
+		Element *right = put(QStringLiteral("lying"), {500, m_y});
+		wire(left, right);
+		Element *load = put(QStringLiteral("upright"), {200, m_y - 80});
+		Terminal *top = load->terminals().at(0);
+		const QPointF pin = top->dockConductor();
+		const QPointF other = load->terminals().at(1)->dockConductor();
+		const qreal line = left->terminals().at(1)->dockConductor().y();
+		for (const qreal x : {200., 300.}) {
+			drawTo(top, QPointF(x, line));
+			QCOMPARE(top->conductors().size(), 1);
+			const QList<QPointF> way = top->conductors().first()->scenePoints();
+			QCOMPARE(way.first(), pin);
+			QCOMPARE(way.at(1).x(), pin.x());
+			QVERIFY(way.at(1).y() < pin.y());
+			for (int i = 1 ; i < way.size() ; ++i) {
+				QVERIFY(way.at(i - 1).x() == way.at(i).x() || way.at(i - 1).y() == way.at(i).y());
+				const QRectF stretch = QRectF(way.at(i - 1), way.at(i)).normalized().adjusted(-1, -1, 1, 1);
+				QVERIFY(!stretch.contains(other));
+			}
+			m_diagram->undoStack().undo();
+		}
+	}
+
+		/// What a cable says of its core is not for a wire branched off it
+	void aBranchOfACoreIsNoCore()
+	{
+		const auto off = qScopeGuard([]() {QetSettings::setDrawnWireJoinsWire(false);});
+		for (const bool join : {false, true}) {
+			m_y += 150;
+			QetSettings::setDrawnWireJoinsWire(join);
+			Element *left = put(QStringLiteral("lying"), {100, m_y});
+			Element *right = put(QStringLiteral("lying"), {500, m_y});
+			Conductor *core = wire(left, right);
+			core->setCableReference(QStringLiteral("W2:GNYE"), QUuid::createUuid(), 3, QStringLiteral("1.5"));
+			Terminal *pin = put(QStringLiteral("upright"), {200, m_y + 80})->terminals().at(0);
+			const QPointF end = left->terminals().at(1)->dockConductor();
+			drawTo(pin, join ? QPointF(200, end.y()) : end);
+			QCOMPARE(pin->conductors().size(), 1);
+			const ConductorProperties got = pin->conductors().first()->properties();
+			QVERIFY(got.m_cable.isEmpty());
+			QVERIFY(got.m_cable_uuid.isNull());
+			QCOMPARE(got.m_cable_slot, -1);
+			QVERIFY(got.m_wire_section.isEmpty());
+		}
+	}
+
+		/// A pipe let go on a wire: no wire, and the reason
+	void aRefusedBranchSaysWhy()
+	{
+		QetSettings::setDrawnWireJoinsWire(true);
+		const auto off = qScopeGuard([]() {QetSettings::setDrawnWireJoinsWire(false);});
+		Element *left = put(QStringLiteral("lying"), {100, m_y});
+		Element *right = put(QStringLiteral("lying"), {500, m_y});
+		wire(left, right);
+		Terminal *nozzle = put(QStringLiteral("valve"), {300, m_y + 80})->terminals().at(0);
+		QToolTip::hideText();
+		QTRY_VERIFY(!QToolTip::isVisible());
+		const int steps = m_diagram->undoStack().count();
+		drawTo(nozzle, QPointF(300, left->terminals().at(1)->dockConductor().y()));
+		QVERIFY(nozzle->conductors().isEmpty());
+		QCOMPARE(m_diagram->undoStack().count(), steps);
+		QVERIFY(QToolTip::isVisible());
+		QVERIFY(QToolTip::text().contains(QStringLiteral("nozzle")));
+	}
+
+		/// With wires laid by themselves the terminal starts none, so the
+		/// end of a wire is selected as the rest of it
+	void endOfAWireIsSelectedWithLiveWires()
+	{
+		Element *left = put(QStringLiteral("lying"), {100, m_y});
+		Element *right = put(QStringLiteral("lying"), {500, m_y});
+		Conductor *rail = wire(left, right);
+		const bool live = m_project->liveAutoConnect();
+		const auto back = qScopeGuard([&]() {
+			m_project->setLiveAutoConnect(live);
+			QetSettings::setDrawnWireJoinsWire(false);
+		});
+		QetSettings::setDrawnWireJoinsWire(true);
+		const auto taken = [&]() {
+			QGraphicsSceneMouseEvent press(QEvent::GraphicsSceneMousePress);
+			press.setButton(Qt::LeftButton);
+			press.setScenePos(rail->terminal1->dockConductor());
+			press.accept();
+			m_diagram->sendEvent(rail, &press);
+			return press.isAccepted();
+		};
+		m_project->setLiveAutoConnect(false);
+		QVERIFY(!taken());
+		m_project->setLiveAutoConnect(true);
+		QVERIFY(taken());
 	}
 };
 

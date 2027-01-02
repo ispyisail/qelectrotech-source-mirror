@@ -35,6 +35,9 @@ struct WireBranch
 	Terminal *terminal = nullptr;
 		/// Its way, in scene coordinates, from terminal to terminal
 	QList<QPointF> points;
+		/// The nearest end of the other wire when the wire can go to
+		/// neither: what to tell the reason with
+	Terminal *refused = nullptr;
 };
 
 /**

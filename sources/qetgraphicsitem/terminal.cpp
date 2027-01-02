@@ -766,7 +766,8 @@ void Terminal::mouseReleaseEvent(QGraphicsSceneMouseEvent *e)
 	WireBranch branch;
 	if (!other_terminal && QetSettings::drawnWireJoinsWire()) {
 		branch = wireBranchAt(this, e->scenePos());
-		other_terminal = branch.terminal;
+			//Neither end can take the wire: refused below, with the reason
+		other_terminal = branch.terminal ? branch.terminal : branch.refused;
 	}
 	if (!other_terminal) return;
 
@@ -852,8 +853,8 @@ void Terminal::mouseReleaseEvent(QGraphicsSceneMouseEvent *e)
 		new_conductor->replaceSequenceNum(other->sequenceNum());
 			//A new conductor is never born blocking
 		ConductorProperties inherited = others_properties.withoutBlock();
-			//Nor the section a cable gives its core: the new wire is no core
-		inherited.dropCableSection();
+			//Nor what a cable says of its core: the new wire is no core
+		inherited.dropCable();
 		new_conductor->setProperties(inherited);
 	}
 	else
@@ -876,7 +877,7 @@ void Terminal::mouseReleaseEvent(QGraphicsSceneMouseEvent *e)
 	{
 		Conductor *other = conductors_list.values().first();
 		ConductorProperties inherited = other->properties().withoutBlock();
-		inherited.dropCableSection();
+		inherited.dropCable();
 		new_conductor->setProperties(inherited);
 	}
 }
