@@ -18,14 +18,13 @@
 #ifndef AIASSISTANTSETUP_H
 #define AIASSISTANTSETUP_H
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 
-#include <functional>
-
 /**
 	@brief What an AI assistant needs to start QElectroTech's MCP server
-	(misc/qet-mcp), and the configuration text each assistant expects.
+	(qelectrotech --mcp), and the configuration text each assistant expects.
 
 	No widgets and no application object, so it can be tested alone. It
 	reads the file system and nothing else: it writes nothing and starts
@@ -46,37 +45,23 @@ namespace AiAssistantSetup
 
 	QList<Client> clients();
 
-	/// Whether the Python the configuration names can actually run.
-	enum class PythonStatus {
-		Found,
-		Missing,
-		/// Only Windows' "python.exe" shortcut in WindowsApps, which opens
-		/// the Microsoft Store when Python is not installed.
-		StoreShortcut
-	};
-
-	/// Where the pieces are. An empty server means none was found.
+	/// What the assistant starts. An empty program means there is nothing
+	/// it could start.
 	struct Paths {
-		QString server;     ///< qet_mcp.py
-		QString python;     ///< the Python to run it with
-		QString qet_binary; ///< this QElectroTech
+		QString program;    ///< this QElectroTech
+		QStringList launcher; ///< the command that starts its snap or flatpak
 		QString appimage;   ///< the AppImage it runs from, empty when none
 		bool appimage_extracted = false; ///< it runs unpacked, without FUSE
-		PythonStatus python_status = PythonStatus::Missing;
 	};
-
-	/// Finds a program on PATH; QStandardPaths::findExecutable() by default.
-	using ExecutableFinder = std::function<QString(const QString &)>;
-
-	Paths detect(const QString &application_dir,
-		     const QString &application_file,
-		     bool windows,
-		     const ExecutableFinder &find_executable = ExecutableFinder());
 
 	QString appImage(const QString &application_dir,
 			 const QString &appimage,
 			 const QString &appdir);
 	bool isExtractedAppImage(const QString &appdir);
+	QStringList launcher(const QString &program,
+			     const QString &snap,
+			     const QString &snap_name,
+			     const QString &flatpak_id);
 	bool isTranslocated(const QString &application_dir);
 
 	QString configuration(Client client,
