@@ -35,8 +35,9 @@ class QetShapeItem;
 	The devices of the schematic onto a cabinet layout by hand: each one
 	follows the pointer in turn, as an outline of its size with its label.
 	A left click on a mounting surface places it, one undo step for each,
-	and the next one follows until all are placed. Escape or a right click
-	stops. With the setting for it (PanelSnap) a device stops at its
+	and the next one follows until all are placed. One taken back by an
+	undo follows again, one placed in another way meanwhile does not.
+	Escape or a right click stops. With the setting for it (PanelSnap) a device stops at its
 	neighbours and on the DIN rails.
 */
 class DiagramEventPlacePanelDevices : public DiagramEventInterface
@@ -54,6 +55,8 @@ class DiagramEventPlacePanelDevices : public DiagramEventInterface
 		void mouseMoveEvent  (QGraphicsSceneMouseEvent *event) override;
 		void init() override;
 
+		void mouseReleaseEvent (QGraphicsSceneMouseEvent *event) override;
+
 			/// the label of the device at the pointer
 		QString current() const;
 
@@ -62,16 +65,22 @@ class DiagramEventPlacePanelDevices : public DiagramEventInterface
 
 	private:
 		void next();
+		void startSnap();
 		void follow(const QPointF &pointer);
 		QetShapeItem *surfaceAt(const QPointF &pos) const;
 		void stop();
 
-		struct Waiting {
+		struct Device {
 			PanelBuilder::Candidate device;
 				/// the symbol can go while the others are placed
 			QPointer<Element> element;
+				/// what the click put on the layout, off it after an undo
+			QPointer<Element> picture;
 		};
-		QList<Waiting> m_waiting;
+		QList<Device> m_devices;
+			/// the device at the pointer, -1 when none is left
+		int m_current{-1};
+		bool m_placing{false};
 		QGraphicsRectItem *m_outline{nullptr};
 		QGraphicsSimpleTextItem *m_label{nullptr};
 		QPointF m_pointer;

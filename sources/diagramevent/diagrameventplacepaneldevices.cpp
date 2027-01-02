@@ -29,6 +29,9 @@
 #include <QGraphicsSimpleTextItem>
 #include <QGraphicsView>
 #include <QPen>
+#include <QSet>
+#include <QTimer>
+#include <QUndoStack>
 
 DiagramEventPlacePanelDevices::DiagramEventPlacePanelDevices(
 		Diagram *diagram, const QList<PanelBuilder::Candidate> &devices) :
@@ -36,10 +39,10 @@ DiagramEventPlacePanelDevices::DiagramEventPlacePanelDevices(
 {
 	for (const auto &device : devices) {
 		if (device.element && device.width_mm > 0 && device.height_mm > 0) {
-			m_waiting << Waiting{device, device.element};
+			m_devices << Device{device, device.element, nullptr};
 		}
 	}
-	if (m_waiting.isEmpty()) {
+	if (m_devices.isEmpty()) {
 		return;
 	}
 	m_outline = new QGraphicsRectItem;
@@ -65,6 +68,12 @@ DiagramEventPlacePanelDevices::DiagramEventPlacePanelDevices(
 	}
 	next();
 	init();
+		//An undo, or anything else which changes the layout meanwhile
+	connect(&m_diagram->undoStack(), &QUndoStack::indexChanged, this, [this] {
+		if (m_running && !m_placing) {
+			next();
+		}
+	});
 }
 
 DiagramEventPlacePanelDevices::~DiagramEventPlacePanelDevices()
@@ -78,8 +87,14 @@ DiagramEventPlacePanelDevices::~DiagramEventPlacePanelDevices()
 	}
 }
 
+/**
+	@brief DiagramEventPlacePanelDevices::init
+	Also called when the folio has deleted the tool before this one, which
+	ended the snapping
+*/
 void DiagramEventPlacePanelDevices::init()
 {
+	startSnap();
 	for (auto *view : m_diagram->views()) {
 		view->setContextMenuPolicy(Qt::NoContextMenu);
 	}
@@ -87,13 +102,14 @@ void DiagramEventPlacePanelDevices::init()
 
 QString DiagramEventPlacePanelDevices::current() const
 {
-	return m_waiting.isEmpty() ? QString() : m_waiting.first().device.label;
+	return m_current < 0 ? QString() : m_devices.at(m_current).device.label;
 }
 
 /**
 	@brief DiagramEventPlacePanelDevices::mousePressEvent
 	Left click: the device goes where its outline is, and the next one
-	follows. A click beside the mounting surfaces does nothing.
+	follows. A click beside the mounting surfaces does nothing, nor one on
+	a surface too small for the device.
 	@param event
 */
 void DiagramEventPlacePanelDevices::mousePressEvent(
@@ -104,7 +120,6 @@ void DiagramEventPlacePanelDevices::mousePressEvent(
 	}
 	if (event->button() == Qt::RightButton) {
 		event->setAccepted(true);
-		stop();
 		return;
 	}
 	if (event->button() != Qt::LeftButton) {
@@ -114,20 +129,40 @@ void DiagramEventPlacePanelDevices::mousePressEvent(
 	if (m_diagram->isReadOnly()) {
 		return;
 	}
-	if (!m_waiting.first().element) {
-		m_waiting.removeFirst();
+	if (!m_devices.at(m_current).element) {
 		next();
 		return;
 	}
 	follow(event->scenePos());
 	auto *surface = surfaceAt(m_pointer);
-	if (!surface || !PanelBuilder::placeDevice(
-				surface, m_waiting.first().device, m_outline->pos())) {
+	auto &device = m_devices[m_current];
+	if (!surface || !device.device.fits(PanelLayout(surface))) {
 		return;
 	}
-	m_waiting.removeFirst();
+	m_placing = true;
+	device.picture = PanelBuilder::placeDevice(
+				surface, device.device, m_outline->pos());
+	m_placing = false;
+	if (!device.picture) {
+		return;
+	}
 	emit devicePlaced();
 	next();
+}
+
+/**
+	@brief DiagramEventPlacePanelDevices::mouseReleaseEvent
+	The right button stops the tool when it is released: a folio without a
+	tool opens its context menu on the press
+	@param event
+*/
+void DiagramEventPlacePanelDevices::mouseReleaseEvent(
+		QGraphicsSceneMouseEvent *event)
+{
+	if (m_running && event->button() == Qt::RightButton) {
+		event->setAccepted(true);
+		stop();
+	}
 }
 
 void DiagramEventPlacePanelDevices::mouseMoveEvent(
@@ -143,49 +178,86 @@ void DiagramEventPlacePanelDevices::mouseMoveEvent(
 
 /**
 	@brief DiagramEventPlacePanelDevices::next
-	The first device waiting gets to the pointer, the tool ends without one
+	The first device still to place gets to the pointer, the tool ends
+	without one
 */
 void DiagramEventPlacePanelDevices::next()
 {
-		//Symbols deleted in the meantime
-	while (!m_waiting.isEmpty() && !m_waiting.first().element) {
-		m_waiting.removeFirst();
+	QSet<Element *> placed;
+	for (const auto &candidate : PanelBuilder::candidates(m_diagram)) {
+		if (candidate.placed) {
+			placed << candidate.element;
+		}
 	}
-	if (m_waiting.isEmpty()) {
+	m_current = -1;
+	int waiting = 0;
+	for (int i = 0; i < m_devices.size(); ++i) {
+		const auto &device = m_devices.at(i);
+			//Symbols deleted in the meantime, and what is placed by now;
+			//a device checked although it was placed gets another picture
+		if (!device.element || !device.element->diagram()
+			|| (device.picture && device.picture->diagram())
+			|| (!device.device.placed && placed.contains(device.element))) {
+			continue;
+		}
+		if (++waiting == 1) {
+			m_current = i;
+		}
+	}
+	if (m_current < 0) {
 		stop();
 		return;
 	}
-	const auto &device = m_waiting.first().device;
-	m_label->setText(m_waiting.size() > 1
+	const auto &device = m_devices.at(m_current).device;
+	m_label->setText(waiting > 1
 			? tr("%1 (%n more)", "the device to place, and how many follow",
-				 int(m_waiting.size()) - 1).arg(device.label)
+				 waiting - 1).arg(device.label)
 			: device.label);
-	PanelSnap::begin(m_diagram, QSizeF(device.width_mm, device.height_mm),
-					 device.rail_axis_mm, device.element);
+	startSnap();
 	follow(m_pointer);
+}
+
+/**
+	@brief DiagramEventPlacePanelDevices::startSnap
+	The device at the pointer stops at what is on the layout now
+*/
+void DiagramEventPlacePanelDevices::startSnap()
+{
+	if (m_current < 0) {
+		return;
+	}
+	const auto &device = m_devices.at(m_current);
+	PanelSnap::begin(m_diagram,
+					 QSizeF(device.device.width_mm, device.device.height_mm),
+					 device.device.rail_axis_mm, device.element);
 }
 
 /**
 	@brief DiagramEventPlacePanelDevices::follow
 	The outline with its middle at @a pointer, as large as the device is on
-	the surface there
+	the surface there. Neither the grid nor snapping takes the middle off
+	the surface: the device would not belong to it.
 	@param pointer
 */
 void DiagramEventPlacePanelDevices::follow(const QPointF &pointer)
 {
 	m_pointer = pointer;
 	auto *surface = surfaceAt(pointer);
+	const QRectF plate = surface ? PanelLayout(surface).sceneRect() : QRectF();
 	if (!surface) {
 		const auto surfaces = PanelLayout::surfaces(m_diagram);
 		surface = surfaces.isEmpty() ? nullptr : surfaces.first();
 	}
 	const double k = surface ? PanelLayout(surface).mmPerUnit() : 1;
-	const auto &device = m_waiting.first().device;
+	const auto &device = m_devices.at(m_current).device;
 	const QSizeF size(device.width_mm / k, device.height_mm / k);
 	const QPointF corner = pointer
 			- QPointF(size.width() / 2, size.height() / 2);
 	QPointF pos = Diagram::snapToGrid(corner);
 	PanelSnap::snap(corner, &pos);
+	if (!plate.isNull() && !plate.contains(pos + pointer - corner)) {
+		pos = corner;
+	}
 	m_outline->setRect(QRectF(QPointF(), size));
 	m_outline->setPos(pos);
 	m_label->setPos(size.width(), size.height());
@@ -202,6 +274,11 @@ QetShapeItem *DiagramEventPlacePanelDevices::surfaceAt(
 	return nullptr;
 }
 
+/**
+	@brief DiagramEventPlacePanelDevices::stop
+	The folio deletes the tool a moment later: until then it holds back the
+	context menu, which Windows opens after the release
+*/
 void DiagramEventPlacePanelDevices::stop()
 {
 	m_running = false;
@@ -209,5 +286,5 @@ void DiagramEventPlacePanelDevices::stop()
 		m_outline->hide();
 	}
 	PanelSnap::end();
-	emit finish();
+	QTimer::singleShot(0, this, &DiagramEventPlacePanelDevices::finish);
 }

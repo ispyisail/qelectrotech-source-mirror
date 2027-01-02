@@ -57,6 +57,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSet>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QUndoStack>
@@ -94,12 +95,10 @@ QDialogButtonBox *okCancel(QDialog *dialog)
 bool matches(Element *device, const QString &wanted)
 {
 	if (wanted.isEmpty()) return true;
-	const QRegularExpression text(
-			wanted.contains(QLatin1Char('*'))
-				? QRegularExpression::wildcardToRegularExpression(
-						wanted, QRegularExpression::NonPathWildcardConversion)
-				: QRegularExpression::escape(wanted),
-			QRegularExpression::CaseInsensitiveOption);
+	QStringList pieces = wanted.split(QLatin1Char('*'));
+	for (QString &piece : pieces) piece = QRegularExpression::escape(piece);
+	const QRegularExpression text(pieces.join(QStringLiteral(".*")),
+								  QRegularExpression::CaseInsensitiveOption);
 	for (const QString &s : {device->actualLabel(), DuplicateLabels::place(device)})
 		if (text.match(s).hasMatch()) return true;
 	return false;
@@ -762,6 +761,9 @@ void PanelMenu::placeDevices()
 			for (int i = 0; i < list.size(); ++i)
 				table->setRowHidden(i, !matches(list.at(i).element, wanted.trimmed()));
 		});
+			// Enter ends the typing, it does not press "Place"
+		for (auto key : {Qt::Key_Return, Qt::Key_Enter})
+			new QShortcut(key, filter, table, qOverload<>(&QWidget::setFocus), Qt::WidgetShortcut);
 		box->addWidget(filter);
 	}
 	box->addWidget(table, 1);
@@ -792,20 +794,30 @@ void PanelMenu::placeDevices()
 
 /**
 	@brief PanelMenu::startPlacing
-	@a devices follow the pointer over @a d one by one. What has no size
-	cannot, and is told first.
+	@a devices follow the pointer over @a d one by one. What has no size or
+	is larger than every mounting surface cannot, and is told first.
 	@param d
 	@param devices
 */
 void PanelMenu::startPlacing(Diagram *d, const QList<PanelBuilder::Candidate> &devices)
 {
-	QStringList no_size;
-	for (const PanelBuilder::Candidate &c : devices)
+	QStringList no_size, too_big, report;
+	QList<PanelBuilder::Candidate> ready;
+	const QList<QetShapeItem *> surfaces = PanelLayout::surfaces(d);
+	for (const PanelBuilder::Candidate &c : devices) {
 		if (c.width_mm <= 0 || c.height_mm <= 0) no_size << c.label;
+		else if (std::none_of(surfaces.cbegin(), surfaces.cend(), [&c](QetShapeItem *s) {
+					 return c.fits(PanelLayout(s));
+				 })) too_big << c.label;
+		else ready << c;
+	}
 	if (!no_size.isEmpty())
-		QMessageBox::information(m_editor, tr("Cabinet layout"),
-								 tr("Without a size, not placed: %1").arg(no_size.join(QStringLiteral(", "))));
-	auto *placing = new DiagramEventPlacePanelDevices(d, devices);
+		report << tr("Without a size, not placed: %1").arg(no_size.join(QStringLiteral(", ")));
+	if (!too_big.isEmpty())
+		report << tr("Larger than the mounting surface, not placed: %1").arg(too_big.join(QStringLiteral(", ")));
+	if (!report.isEmpty())
+		QMessageBox::information(m_editor, tr("Cabinet layout"), report.join(QLatin1Char('\n')));
+	auto *placing = new DiagramEventPlacePanelDevices(d, ready);
 	if (!placing->isRunning()) {
 		delete placing;
 		return;
@@ -813,6 +825,9 @@ void PanelMenu::startPlacing(Diagram *d, const QList<PanelBuilder::Candidate> &d
 	connect(placing, &DiagramEventPlacePanelDevices::devicePlaced,
 			this, &PanelMenu::refreshHoleView);
 	d->setEventInterface(placing);
+		// so that Escape gets to it, wherever the keyboard was before
+	for (QGraphicsView *view : d->views())
+		if (view->isVisible()) view->setFocus();
 }
 
 /**
