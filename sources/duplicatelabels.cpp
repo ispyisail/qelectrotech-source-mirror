@@ -322,9 +322,12 @@ namespace DuplicateLabels
 
 		// The pictures a cabinet layout has of the devices of the schematic
 		// are no devices of their own. Not when one folio has two of a
-		// label, nor when a picture names another part number: those are
+		// label, a symbol put on the layout by hand (one of @p views)
+		// included, nor when a picture names another part number: those are
 		// left in, to be reported.
-		void dropPictures(QVector<Occurrence>& occurrences)
+		void dropPictures(
+			QVector<Occurrence>& occurrences,
+			const QSet<int>&	 views)
 		{
 			const auto isPicture = [](const Occurrence& occurrence)
 			{
@@ -335,14 +338,17 @@ namespace DuplicateLabels
 								.toString()
 								.isEmpty();
 			};
-			bool			drawn = false;
+			bool			pictured = false;
+			bool			drawn	 = false;
 			QSet<QString>	parts;
 			QSet<QString>	picture_parts;
 			QSet<Diagram*>	folios;
 			for (const Occurrence& occurrence : std::as_const(occurrences))
 			{
 				const bool picture = isPicture(occurrence);
-				if (picture)
+				pictured |= picture;
+				const bool view = picture || views.contains(occurrence.entity);
+				if (view)
 				{
 					Diagram* folio = diagramOf(occurrence.item);
 					if (folios.contains(folio)) return;
@@ -351,9 +357,9 @@ namespace DuplicateLabels
 				else
 					drawn = true;
 				if (! occurrence.part.isEmpty())
-					(picture ? picture_parts : parts).insert(occurrence.part);
+					(view ? picture_parts : parts).insert(occurrence.part);
 			}
-			if (! drawn || folios.isEmpty()
+			if (! drawn || ! pictured
 				|| (! parts.isEmpty() && ! parts.contains(picture_parts)))
 				return;
 			occurrences.removeIf(isPicture);
@@ -632,7 +638,7 @@ namespace DuplicateLabels
 		}
 		if (rule != ComponentRule::SameDesignation)
 			for (auto it = components.begin(); it != components.end(); ++it)
-				dropPictures(it.value());
+				dropPictures(it.value(), views);
 		// Symbols each drawing another part of one device type are one
 		// device: a lit button and its lamp. Two drawing the same part, or
 		// naming different part numbers, still clash. The types are looked

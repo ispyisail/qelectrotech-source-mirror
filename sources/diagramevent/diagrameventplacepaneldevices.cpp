@@ -22,6 +22,7 @@
 #include "../panel/panelsnap.h"
 #include "../qetgraphicsitem/element.h"
 #include "../qetgraphicsitem/qetshapeitem.h"
+#include "../qetproject.h"
 
 #include <QCursor>
 #include <QGraphicsRectItem>
@@ -189,13 +190,15 @@ void DiagramEventPlacePanelDevices::next()
 			placed << candidate.element;
 		}
 	}
+	const auto folios = m_diagram->project()->diagrams();
 	m_current = -1;
 	int waiting = 0;
 	for (int i = 0; i < m_devices.size(); ++i) {
 		const auto &device = m_devices.at(i);
-			//Symbols deleted in the meantime, and what is placed by now;
-			//a device checked although it was placed gets another picture
-		if (!device.element || !device.element->diagram()
+			//Symbols deleted in the meantime, alone or with their folio,
+			//and what is placed by now; a device checked although it was
+			//placed gets another picture
+		if (!device.element || !folios.contains(device.element->diagram())
 			|| (device.picture && device.picture->diagram())
 			|| (!device.device.placed && placed.contains(device.element))) {
 			continue;

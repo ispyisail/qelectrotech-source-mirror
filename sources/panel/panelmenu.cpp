@@ -761,9 +761,9 @@ void PanelMenu::placeDevices()
 			for (int i = 0; i < list.size(); ++i)
 				table->setRowHidden(i, !matches(list.at(i).element, wanted.trimmed()));
 		});
-			// Enter ends the typing, it does not press "Place"
+			// Enter must not press "Place"
 		for (auto key : {Qt::Key_Return, Qt::Key_Enter})
-			new QShortcut(key, filter, table, qOverload<>(&QWidget::setFocus), Qt::WidgetShortcut);
+			new QShortcut(key, filter, [] {}, Qt::WidgetShortcut);
 		box->addWidget(filter);
 	}
 	box->addWidget(table, 1);

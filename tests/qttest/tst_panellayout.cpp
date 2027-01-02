@@ -2782,6 +2782,13 @@ private slots:
 		for (Element *e : m_folio->elements())
 			inform(e, {{QETInformation::ELMT_MANUFACTURER_REF, "DEF"}});
 		QVERIFY(reported("TW2"));
+			// and a picture beside a symbol put on the plate by hand
+		auto *schematic = project()->addNewDiagram();
+		wire(sized(schematic, "TW3", 20), 0, symbol(schematic, "TW4", QPointF(200, 20)), 0, "1");
+		QVERIFY(symbol(m_folio, "TW3", PanelLayout(plate).sceneRect().center()));
+		QVERIFY(!reported("TW3"));
+		QCOMPARE(PanelBuilder::placeDevices(plate, named({"TW3"})), 1);
+		QVERIFY(reported("TW3"));
 	}
 
 		// the same label in two plants is two devices, also when the plant
@@ -2886,6 +2893,18 @@ private slots:
 		QCOMPARE(tool->current(), QString("LQ3"));
 		QCOMPARE(PanelBuilder::placeDevices(plate, named({"LQ3"})), 1);
 		QTRY_VERIFY(!m_folio->eventInterfaceIsRunning());
+			// gone with its folio, which the undo history keeps
+		auto *other = project()->addNewDiagram();
+		sized(other, "LQ4", 20);
+		sized(schematic, "LQ5", 240);
+		auto *view = QetAppTest::editor()->currentProjectView();
+		view->showDiagram(m_folio);
+		tool = new DiagramEventPlacePanelDevices(m_folio, named({"LQ4", "LQ5"}));
+		m_folio->setEventInterface(tool);
+		QCOMPARE(tool->current(), QString("LQ4"));
+		view->removeDiagram(other, true);
+		QVERIFY(m_folio->eventInterfaceIsRunning());
+		QCOMPARE(tool->current(), QString("LQ5"));
 	}
 
 		// what is placed belongs to the surface, and fits on it
@@ -2946,7 +2965,8 @@ private slots:
 			listed(dialog, "LF");
 			auto *filter = dialog->findChild<QLineEdit *>(QStringLiteral("place_filter_le"));
 			filter->setFocus();
-			QTest::keyClick(filter, Qt::Key_Return);
+			for (int i = 0; i < 2; ++i)
+				if (auto *typing = dialog->focusWidget()) QTest::keyClick(typing, Qt::Key_Return);
 			open = dialog->isVisible();
 			if (open) dialog->reject();
 		});
