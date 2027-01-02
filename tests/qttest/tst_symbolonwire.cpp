@@ -1107,6 +1107,31 @@ private slots:
 		}
 	}
 
+		/// To an upright wire beside the symbol, lower than the pin on top:
+		/// met from the side where it was let go, not run along
+	void aBranchRoundMeetsAWireFromTheSide()
+	{
+		QetSettings::setDrawnWireJoinsWire(true);
+		const auto off = qScopeGuard([]() {QetSettings::setDrawnWireJoinsWire(false);});
+		for (const qreal beside : {100., -100.}) {
+			m_y += 400;
+			Element *load = put(QStringLiteral("upright"), {300, m_y});
+			Element *high = put(QStringLiteral("upright"), {300 + beside, m_y - 150});
+			Element *low = put(QStringLiteral("upright"), {300 + beside, m_y + 250});
+			Conductor *rail = wire(high, low);
+			QCOMPARE(rail->terminal1->dockConductor().x(), rail->terminal2->dockConductor().x());
+			Terminal *top = load->terminals().at(0);
+			const QPointF let_go(rail->terminal1->dockConductor().x(), m_y + 100);
+			drawTo(top, let_go);
+			QCOMPARE(top->conductors().size(), 1);
+			const QList<QPointF> way = top->conductors().first()->scenePoints();
+			const int met = way.indexOf(let_go);
+			QVERIFY(met > 0);
+			QCOMPARE(way.at(met - 1).y(), let_go.y());
+			for (int i = 0 ; i < met ; ++i) QVERIFY(way.at(i).x() != let_go.x());
+		}
+	}
+
 		/// What a cable says of its core is not for a wire branched off it
 	void aBranchOfACoreIsNoCore()
 	{

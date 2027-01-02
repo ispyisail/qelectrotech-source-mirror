@@ -55,9 +55,11 @@ namespace {
 		@return the way from @a from to @a target behind it: out of the
 		terminal, past the side of the symbol, and back; straight it would
 		run through the symbol and over its other pins. Empty when the
-		target is not behind.
+		target is not behind. Another wire which runs the way the terminal
+		looks (@a along) is met from the side, not run along.
 	*/
-	QList<QPointF> wayRound(const Terminal *from, const QPointF &target)
+	QList<QPointF> wayRound(const Terminal *from, const QPointF &target,
+							bool along)
 	{
 		constexpr qreal step = 10;
 		const Qet::Orientation orientation = from->orientation();
@@ -83,8 +85,15 @@ namespace {
 		const qreal steps = std::floor((to_right ? right - dock.x()
 												 : dock.x() - left) / step) + 1;
 		qreal side = dock.x() + (to_right ? 1 : -1) * qMax(1., steps) * step;
-		if (to_right ? end.x() > side : end.x() < side)
+		if (along) {
+				//A wire close to the symbol: between the two
+			const qreal edge = to_right ? right : left;
+			if (to_right ? end.x() > edge && end.x() <= side
+						 : end.x() < edge && end.x() >= side)
+				side = (edge + end.x()) / 2;
+		} else if (to_right ? end.x() > side : end.x() < side) {
 			side = end.x();
+		}
 		const qreal before = dock.y() + out * step;
 		QList<QPointF> way {dock, {dock.x(), before}, {side, before},
 							{side, end.y()}};
@@ -101,22 +110,23 @@ namespace {
 	{
 		const QPointF dock = from->dockConductor();
 		const Qet::Orientation orientation = from->orientation();
-		const QList<QPointF> round = wayRound(from, target);
+		const bool upright =
+				orientation == Qet::North || orientation == Qet::South;
+		const QList<QPointF> round =
+				wayRound(from, target, upright == stretch_is_upright);
 		if (!round.isEmpty())
 			return round;
 		if (qFuzzyIsNull(dock.x() - target.x())
 				|| qFuzzyIsNull(dock.y() - target.y()))
 			return {dock, target};
-		const bool leaves_upright =
-				orientation == Qet::North || orientation == Qet::South;
 			//It meets the other wire at a right angle
-		if (leaves_upright == stretch_is_upright)
+		if (upright == stretch_is_upright)
 			return {dock,
-					leaves_upright ? QPointF(dock.x(), target.y())
+					upright ? QPointF(dock.x(), target.y())
 								   : QPointF(target.x(), dock.y()),
 					target};
 		const QPointF middle = (dock + target) / 2;
-		if (leaves_upright)
+		if (upright)
 			return {dock, {dock.x(), middle.y()},
 					{target.x(), middle.y()}, target};
 		return {dock, {middle.x(), dock.y()},
