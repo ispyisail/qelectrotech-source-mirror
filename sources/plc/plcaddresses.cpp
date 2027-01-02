@@ -44,14 +44,65 @@ namespace
 									  : QStringLiteral("0-9");
 	}
 
-		/// @p number as it is written in the place of @p like
+		/// @p number as it is written in the place of @p like: as wide as
+		/// that one where it has a zero before it, and in octal, where the
+		/// points of a word are 00 to 17
 	QString written(qulonglong number, int base, const QString &like)
 	{
 		const QString text = QString::number(number, base);
 		const bool small = like != like.toUpper();
+		const int width = base == 8 || like.startsWith(QLatin1Char('0'))
+				? like.size() : 0;
 		return (small ? text : text.toUpper())
-				.rightJustified(like.size(), QLatin1Char('0'));
+				.rightJustified(width, QLatin1Char('0'));
 	}
+
+		/// How many of the signs of @p number, which follows @p before, are
+		/// letters of the name: the B of B0 and the DB of DB1 are no
+		/// hexadecimal digits, the F of I0.F and the one of 1F are
+	int lettersBefore(const QString &before, const QString &number)
+	{
+		if (!before.isEmpty() && !before.back().isLetter()) return 0;
+		int letters = 0;
+		while (letters < number.size() && number.at(letters).isLetter())
+			++letters;
+		return letters < number.size() ? letters : 0;
+	}
+
+	/**
+		@brief The PlcAddressesCommand class
+		Gives the entries of a PLC card their addresses, and nothing else:
+		the other columns of the card's table are edited without an undo
+		step, and undoing this one leaves them as they are.
+	*/
+	class PlcAddressesCommand : public QUndoCommand
+	{
+		public:
+			PlcAddressesCommand(Element *card, const QStringList &before,
+								const QStringList &after) :
+				m_card(card),
+				m_before(before),
+				m_after(after)
+			{}
+			void undo() override {give(m_before);}
+			void redo() override {give(m_after);}
+
+		private:
+			void give(const QStringList &addresses)
+			{
+				if (!m_card) return;
+				ElementData data = m_card->elementData();
+				ElementData::PlcMasterData plc = data.plcMasterData();
+				for (int i = 0 ; i < qMin(plc.ios.size(), addresses.size()) ; ++i)
+					if (m_before.at(i) != m_after.at(i))
+						plc.ios[i].address = addresses.at(i);
+				data.setPlcMasterData(plc);
+				m_card->setElementData(data);
+			}
+
+			QPointer<Element> m_card;
+			QStringList m_before, m_after;
+	};
 }
 
 /**
@@ -72,7 +123,10 @@ QStringList PlcAddresses::series(const QString &first, int count,
 				QStringLiteral("^(.*?)([%1]+)$").arg(digits(counting.base)));
 	const QRegularExpressionMatch match = point.match(text);
 	QString head = match.captured(1);
-	const QString last = match.captured(2);
+	QString last = match.captured(2);
+	const int letters = lettersBefore(head, last);
+	head += last.left(letters);
+	last.remove(0, letters);
 	if (!match.hasMatch()
 		|| (!head.isEmpty() && head.back().isDigit()))
 		return fail(tr("%1 does not end in a number of this counting.")
@@ -83,6 +137,7 @@ QStringList PlcAddresses::series(const QString &first, int count,
 
 	QString sign, word_text;
 	qulonglong word = 0;
+	int word_base = counting.base;
 	if (counting.word > 0) {
 		const QRegularExpression before(
 					QStringLiteral("^(.*?)([%1]+)([^0-9A-Za-z]+)$")
@@ -97,14 +152,22 @@ QStringList PlcAddresses::series(const QString &first, int count,
 		head = found.captured(1);
 		word_text = found.captured(2);
 		sign = found.captured(3);
-		word = word_text.toULongLong(&ok, counting.base);
+		const int of_name = lettersBefore(head, word_text);
+		head += word_text.left(of_name);
+		word_text.remove(0, of_name);
+			//Points 0 to F in words counted 9, 10 is the usual way; a word
+			//with a letter in it is hexadecimal as well
+		static const QRegularExpression decimal(QStringLiteral("^[0-9]+$"));
+		if (word_base == 16 && decimal.match(word_text).hasMatch())
+			word_base = 10;
+		word = word_text.toULongLong(&ok, word_base);
 		if (!ok) return fail(tr("The number of %1 is too large.").arg(text));
 	}
 
 	QStringList addresses;
 	for (int i = 0 ; i < count ; ++i) {
 		const QString middle = counting.word > 0
-				? written(word, counting.base, word_text) + sign : QString();
+				? written(word, word_base, word_text) + sign : QString();
 		addresses << head + middle + written(number, counting.base, last);
 		++number;
 		if (counting.word > 0 && number == qulonglong(counting.word)) {
@@ -129,8 +192,7 @@ QUndoCommand *PlcAddresses::apply(
 		Counting counting, QString *error)
 {
 	if (!isCard(card)) return nullptr;
-	ElementData data = card->elementData();
-	ElementData::PlcMasterData plc = data.plcMasterData();
+	ElementData::PlcMasterData plc = card->elementData().plcMasterData();
 	const QVector<ElementData::PlcIO> old = plc.ios;
 	for (auto it = first.cbegin() ; it != first.cend() ; ++it) {
 		if (it.value().trimmed().isEmpty()) continue;
@@ -144,8 +206,10 @@ QUndoCommand *PlcAddresses::apply(
 			plc.ios[points.at(i)].address = addresses.at(i);
 	}
 	if (plc.ios == old) return nullptr;
-	data.setPlcMasterData(plc);
-	auto *undo = new ChangeElementDataCommand(card, data);
+	QStringList before, after;
+	for (const ElementData::PlcIO &io : old) before << io.address;
+	for (const ElementData::PlcIO &io : std::as_const(plc.ios)) after << io.address;
+	auto *undo = new PlcAddressesCommand(card, before, after);
 	undo->setText(tr("Set the addresses of a PLC card"));
 	return undo;
 }
@@ -271,14 +335,15 @@ void PlcAddressesDialog::accept()
 	QDialog::accept();
 }
 
-void PlcAddressesDialog::askFor(Element *card, QWidget *parent)
+bool PlcAddressesDialog::askFor(Element *card, QWidget *parent)
 {
-	if (!PlcAddresses::isCard(card) || !card->diagram()) return;
+	if (!PlcAddresses::isCard(card) || !card->diagram()) return true;
 	const QPointer<Element> asked = card;
 	PlcAddressesDialog dialog(card, parent);
-	if (dialog.exec() != QDialog::Accepted || !asked || !asked->diagram())
-		return;
+	if (dialog.exec() != QDialog::Accepted) return false;
+	if (!asked || !asked->diagram()) return true;
 	if (QUndoCommand *undo = PlcAddresses::apply(asked, dialog.first(),
 												 dialog.counting()))
 		asked->diagram()->undoStack().push(undo);
+	return true;
 }

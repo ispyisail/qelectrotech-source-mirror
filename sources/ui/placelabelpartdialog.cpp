@@ -1122,7 +1122,7 @@ void PlaceLabelPartDialog::askForRow(const QList<QPointer<Element>> &symbols, QW
 	diagram->undoStack().endMacro();
 	if (QetSettings::askPlcAddresses())
 		for (const QPointer<Element> &symbol : std::as_const(placed))
-			PlcAddressesDialog::askFor(symbol, parent);
+			if (!PlcAddressesDialog::askFor(symbol, parent)) break;
 		//The device type is asked once as well
 	if (Element *head = placed.value(0); head && asksDeviceType(head))
 		DeviceTypeChooser::askFor(head, parent, placed.mid(1));

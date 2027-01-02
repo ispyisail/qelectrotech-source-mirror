@@ -275,6 +275,64 @@ private slots:
 		QVERIFY(asked);
 		QCOMPARE(addressesOf(plc).last(), QStringLiteral("I:1/2"));
 	}
+
+	void writtenTheUsualWay_data()
+	{
+		QTest::addColumn<QString>("first");
+		QTest::addColumn<int>("base");
+		QTest::addColumn<int>("word");
+		QTest::addColumn<int>("count");
+		QTest::addColumn<QString>("last");
+			//No zero put before a number which had none
+		QTest::newRow("next word") << "I0.10" << 10 << 16 << 7 << "I1.0";
+		QTest::newRow("a zero before it stays") << "I0.06" << 10 << 16 << 11 << "I1.00";
+			//The letters of the name are no digits
+		QTest::newRow("B0") << "B0" << 16 << 0 << 17 << "B10";
+		QTest::newRow("B0F") << "B0F" << 16 << 0 << 2 << "B10";
+		QTest::newRow("point F") << "I0.E" << 16 << 16 << 3 << "I1.0";
+			//Words are counted 9, 10 with points 0 to F
+		QTest::newRow("D9.F") << "D9.F" << 16 << 16 << 2 << "D10.0";
+		QTest::newRow("9.F") << "9.F" << 16 << 16 << 2 << "10.0";
+		QTest::newRow("W1F.F") << "W1F.F" << 16 << 16 << 2 << "W20.0";
+		QTest::newRow("DB1.F") << "DB1.F" << 16 << 16 << 2 << "DB2.0";
+	}
+	void writtenTheUsualWay()
+	{
+		QFETCH(QString, first);
+		QFETCH(int, base);
+		QFETCH(int, word);
+		QFETCH(int, count);
+		QFETCH(QString, last);
+		const QStringList got = PlcAddresses::series(first, count, {base, word});
+		QCOMPARE(got.size(), count);
+		QCOMPARE(got.first(), first);
+		QCOMPARE(got.last(), last);
+	}
+
+		/// The table of the card is edited without undo steps: undo of the
+		/// addresses takes nothing typed there away
+	void undoLeavesTheOtherColumns()
+	{
+		QETProject project;
+		Element *plc = card(project.addNewDiagram(), 2, 0);
+		const auto entry = [plc]() {
+			return ElementData(plc->elementData()).plcMasterData().ios.at(0);
+		};
+		const QString address = entry().address;
+		project.undoStack()->push(PlcAddresses::apply(plc, {{ElementData::EntreeDigitale, QStringLiteral("I0")}}, {}));
+		QCOMPARE(entry().address, QStringLiteral("I0"));
+		ElementData data = plc->elementData();
+		ElementData::PlcMasterData table = data.plcMasterData();
+		table.ios[0].functionText = QStringLiteral("Motor runs");
+		data.setPlcMasterData(table);
+		plc->setElementData(data);
+		project.undoStack()->undo();
+		QCOMPARE(entry().address, address);
+		QCOMPARE(entry().functionText, QStringLiteral("Motor runs"));
+		project.undoStack()->redo();
+		QCOMPARE(entry().address, QStringLiteral("I0"));
+		QCOMPARE(entry().functionText, QStringLiteral("Motor runs"));
+	}
 };
 
 QET_APP_TEST_MAIN(tst_plcaddresses)

@@ -80,7 +80,8 @@ class PlcAddressesDialog : public QDialog
 
 		void accept() override;
 			/// Ask for @p card, and give it the addresses in one undo step
-		static void askFor(Element *card, QWidget *parent = nullptr);
+			/// @return false when Cancel was chosen
+		static bool askFor(Element *card, QWidget *parent = nullptr);
 
 	private:
 		PlcAddresses::Counting counting() const;
