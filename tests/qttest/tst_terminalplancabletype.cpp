@@ -258,7 +258,8 @@ private slots:
 		auto data = strip()->data();
 		data.setCableAbove(m_cable->uuid().toString(), above);
 		strip()->setData(data);
-		const QString long_type(40, QLatin1Char('M'));
+		//Longer than the cable, and still on one line of the list
+		const QString long_type(20, QLatin1Char('M'));
 		m_cable->setType(long_type);
 		showTypes(true);
 		QetSettings::setStripCableDetailsShown(true);
@@ -274,7 +275,7 @@ private slots:
 		for (const auto &text : std::as_const(device.m_engine.texts))
 			(text.second.top() >= plan.drawingRect().bottom() ? list : drawing) << text;
 		QVERIFY(!list.isEmpty());
-		QVERIFY(list.first().first.startsWith(QStringLiteral("W1: ") + long_type.left(10)));
+		QVERIFY(list.first().first.startsWith(QStringLiteral("W1: ") + long_type));
 		for (const auto &line : std::as_const(list)) {
 			QVERIFY(plan.boundingRect().contains(line.second));
 			for (const auto &text : std::as_const(drawing))
