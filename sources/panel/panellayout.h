@@ -28,6 +28,7 @@
 #include <QStringList>
 
 class Diagram;
+class DiagramContext;
 class Element;
 class QetShapeItem;
 
@@ -91,6 +92,7 @@ class PanelLayout
 		static QRectF deviceRect(Element *element, double mm_per_unit);
 			/// a number of an element information ("12,5" or "12.5"), 0 if none
 		static double infoNumber(Element *element, const QString &key);
+		static double infoNumber(const DiagramContext &informations, const QString &key);
 
 		QetShapeItem *surface() const {return m_surface;}
 		PanelData surfaceData() const {return m_data;}

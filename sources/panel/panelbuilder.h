@@ -28,6 +28,7 @@
 
 class Diagram;
 class Element;
+class PanelLayout;
 class QetShapeItem;
 class TerminalStrip;
 class QUndoCommand;
@@ -107,6 +108,8 @@ class PanelBuilder
 				/// a size in one of the two is no plain number ("57,5 mm")
 			bool unreadable = false;
 
+				/// not larger than the surface of @p layout
+			bool fits(const PanelLayout &layout) const;
 			Sizes sizes() const {return {width_mm, height_mm, depth_mm, rail_axis_mm};}
 				/// size @p i, in the order of Sizes, is in both places with
 				/// two values. A place with a rail axis alone holds no

@@ -87,8 +87,12 @@ QList<PanelPattern> PanelLayout::patternsOf(Element *element)
 
 double PanelLayout::infoNumber(Element *element, const QString &key)
 {
-	if (!element) return 0;
-	return element->elementInformations().value(key).toString()
+	return element ? infoNumber(element->elementInformations(), key) : 0;
+}
+
+double PanelLayout::infoNumber(const DiagramContext &informations, const QString &key)
+{
+	return informations.value(key).toString()
 			.replace(QLatin1Char(','), QLatin1Char('.')).toDouble();
 }
 

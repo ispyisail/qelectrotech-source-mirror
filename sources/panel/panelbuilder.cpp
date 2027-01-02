@@ -41,6 +41,7 @@
 #include "../undocommand/addgraphicsobjectcommand.h"
 #include "../undocommand/changeelementinformationcommand.h"
 #include "../undocommand/promoteshapecommand.h"
+#include "../duplicatelabels.h"
 #include "../utils/qetsettings.h"
 
 #include <QHash>
@@ -181,13 +182,14 @@ bool railSpot(QList<Rail> &rails, double ws, double hs, double k, QPointF *pos,
 }
 
 	/// the size @p key of the part of a terminal, the largest of its
-	/// levels; 0 when it has none or without the setting
+	/// levels, a spare terminal has one too; 0 when it has none or
+	/// without the setting
 double partSize(const QSharedPointer<PhysicalTerminal> &terminal, const QString &key)
 {
 	double size = 0;
 	if (!QetSettings::stripSizeOfParts()) return size;
 	for (const QSharedPointer<RealTerminal> &real : terminal->realTerminals())
-		if (real->element()) size = qMax(size, PanelLayout::infoNumber(real->element(), key));
+		size = qMax(size, PanelLayout::infoNumber(real->terminalData().m_informations, key));
 	return size;
 }
 }
@@ -355,6 +357,11 @@ QUndoCommand *PanelBuilder::changeData(QetShapeItem *shape, const PanelData &dat
 	return cmd;
 }
 
+bool PanelBuilder::Candidate::fits(const PanelLayout &layout) const
+{
+	return width_mm <= layout.widthMm() && height_mm <= layout.heightMm();
+}
+
 QList<PanelBuilder::Candidate> PanelBuilder::candidates(Diagram *diagram)
 {
 	QList<Candidate> out;
@@ -411,16 +418,18 @@ QList<PanelBuilder::Candidate> PanelBuilder::candidates(Diagram *diagram)
 		const QList<Candidate> all = out;
 		out.removeIf([&](const Candidate &c) {
 			const QString type = said(c, QETInformation::ELMT_DEVICE_TYPE);
-			if (names.value(c.label) < 2 || type.isEmpty() || c.placed
+			if (names.value(c.label) < 2 || type.isEmpty()
+					|| placedIds.contains(c.element->uuid())
 					|| !c.information.isNull() || !c.parts.isNull()
 					|| !said(c, QETInformation::ELMT_MANUFACTURER_REF).isEmpty()) return false;
-			return std::any_of(all.cbegin(), all.cend(), [&](const Candidate &o) {
+			const bool further = std::any_of(all.cbegin(), all.cend(), [&](const Candidate &o) {
 				return o.element != c.element && o.label == c.label
 						&& !said(o, QETInformation::ELMT_MANUFACTURER_REF).isEmpty()
 						&& said(o, QETInformation::ELMT_DEVICE_TYPE) == type
-						&& said(o, QETInformation::ELMT_PLANT) == said(c, QETInformation::ELMT_PLANT)
-						&& said(o, QETInformation::ELMT_LOCATION) == said(c, QETInformation::ELMT_LOCATION);
+						&& DuplicateLabels::place(o.element) == DuplicateLabels::place(c.element);
 			});
+			if (further) --names[c.label];
+			return further;
 		});
 		for (auto &candidate : out)
 			if (names.value(candidate.label) > 1)
@@ -508,7 +517,7 @@ int PanelBuilder::placeDevices(QetShapeItem *surface, const QList<Candidate> &de
 	for (const Candidate &c : devices)
 	{
 		if (c.width_mm <= 0 || c.height_mm <= 0) {no_size << c.label; continue;}
-		if (c.width_mm > layout.widthMm() || c.height_mm > layout.heightMm()) {
+		if (!c.fits(layout)) {
 			too_big << QStringLiteral("%1 (%2 x %3 mm)").arg(c.label, num(c.width_mm), num(c.height_mm));
 			continue;
 		}
