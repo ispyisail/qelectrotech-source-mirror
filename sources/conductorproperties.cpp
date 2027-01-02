@@ -660,11 +660,12 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 		m_function           = cp.m_function;
 		m_potential_type     = cp.m_potential_type;
 		m_tension_protocol   = cp.m_tension_protocol;
-		if (!core)
+		const bool from_core = !cp.m_cable_uuid.isNull();
+		if (!core && !from_core)
 			m_wire_color     = cp.m_wire_color;
 		if (!m_section_from_cable)
 			m_wire_section   = cableFreeSection(cp);
-		if (!core)
+		if (!core && !from_core)
 			m_conductor_type = cp.m_conductor_type;
 		text_size            = cp.text_size;
 		cond_size            = cp.cond_size;
@@ -684,6 +685,11 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 	}
 
 	const bool core = !m_cable_uuid.isNull();
+		//Colour and type of a core are the cable's: no value of the
+		//potential
+	QList<ConductorProperties> wires;
+	for (const ConductorProperties &cp : clist)
+		if (cp.m_cable_uuid.isNull()) wires << cp;
 	bool equal = true;
 	QColor c_value;
 	bool b_value;
@@ -853,13 +859,13 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 	equal = true;
 
 		//conductor_color
-	s_value = clist.first().m_wire_color;
-	for(ConductorProperties cp : clist)
+	s_value = wires.value(0).m_wire_color;
+	for (const ConductorProperties &cp : std::as_const(wires))
 	{
 		if (cp.m_wire_color != s_value)
 			equal = false;
 	}
-	if (equal && !core)
+	if (equal && !core && !wires.isEmpty())
 		m_wire_color = s_value;
 	equal = true;
 
@@ -876,13 +882,13 @@ void ConductorProperties::applyForEqualAttributes(QList<ConductorProperties> lis
 	equal = true;
 
 		//Conductor type
-	s_value = clist.first().m_conductor_type;
-	for(ConductorProperties cp : clist)
+	s_value = wires.value(0).m_conductor_type;
+	for (const ConductorProperties &cp : std::as_const(wires))
 	{
 		if (cp.m_conductor_type != s_value)
 			equal = false;
 	}
-	if (equal && !core)
+	if (equal && !core && !wires.isEmpty())
 		m_conductor_type = s_value;
 	equal = true;
 
@@ -1029,6 +1035,23 @@ void ConductorProperties::dropCableSection()
 	m_section_from_cable = false;
 	m_wire_section = m_section_under_cable;
 	m_section_under_cable.clear();
+}
+
+/**
+	@brief ConductorProperties::dropCable
+	Take away all a cable says of its core, for a new wire which takes the
+	properties of a core and is none itself: the cable text and the place in
+	the cable, the colour, the type and the cross-section.
+*/
+void ConductorProperties::dropCable()
+{
+	dropCableSection();
+	if (m_cable_uuid.isNull()) return;
+	m_cable.clear();
+	m_cable_uuid = QUuid();
+	m_cable_slot = -1;
+	m_wire_color.clear();
+	m_conductor_type.clear();
 }
 
 /**

@@ -159,6 +159,47 @@ private slots:
 			QVERIFY(other->properties().m_cable_uuid.isNull());
 		}
 	}
+
+		/// A wire joined to the core of a cable: the cable's color and type
+		/// are not its own, and its own stay
+	void aWireKeepsItsColorBesideACore()
+	{
+		QETProject project;
+		Diagram *diagram = project.addNewDiagram();
+		Element *k1 = symbol(diagram, {100, 100}), *k2 = symbol(diagram, {200, 100});
+		Element *k3 = symbol(diagram, {100, 300}), *k4 = symbol(diagram, {200, 300});
+		Conductor *plain = wire(diagram, top(k1), top(k2), QStringLiteral("8"));
+		ConductorProperties own = plain->properties();
+		own.m_wire_color = QStringLiteral("BK");
+		own.m_conductor_type = QStringLiteral("H07V-K");
+		plain->setProperties(own);
+		Conductor *core = wire(diagram, top(k3), top(k4), QStringLiteral("23"));
+		core->setCableReference(QStringLiteral("W2:GNYE"), QUuid::createUuid(), 3, QStringLiteral("1.5"));
+		Conductor *joining = wire(diagram, top(k1), top(k3), QString());
+		PotentialSelectorDialog dialog(joining);
+		for (QRadioButton *choice : dialog.findChildren<QRadioButton *>())
+			if (choice->text().contains(QStringLiteral("23"))) choice->click();
+		dialog.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+		QCOMPARE(plain->properties().text, QStringLiteral("23"));
+		QCOMPARE(plain->properties().m_wire_color, QStringLiteral("BK"));
+		QCOMPARE(plain->properties().m_conductor_type, QStringLiteral("H07V-K"));
+		QVERIFY(plain->properties().m_cable.isEmpty());
+	}
+
+		/// Equal values of a potential: those of its cores do not count
+	void coresDoNotCountForColorAndType()
+	{
+		ConductorProperties wire, core;
+		wire.m_wire_color = QStringLiteral("BK");
+		wire.m_conductor_type = QStringLiteral("H07V-K");
+		core.m_cable_uuid = QUuid::createUuid();
+		ConductorProperties got;
+		got.applyForEqualAttributes({core, wire, wire});
+		QCOMPARE(got.m_wire_color, QStringLiteral("BK"));
+		QCOMPARE(got.m_conductor_type, QStringLiteral("H07V-K"));
+		got.applyForEqualAttributes({core, core});
+		QCOMPARE(got.m_wire_color, QStringLiteral("BK"));
+	}
 };
 
 QET_APP_TEST_MAIN(tst_potentialchoices)
