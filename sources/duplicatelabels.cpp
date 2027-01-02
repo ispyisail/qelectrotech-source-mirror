@@ -320,6 +320,45 @@ namespace DuplicateLabels
 			}
 		}
 
+		// The pictures a cabinet layout has of the devices of the schematic
+		// are no devices of their own. Not when one folio has two of a
+		// label, nor when a picture names another part number: those are
+		// left in, to be reported.
+		void dropPictures(QVector<Occurrence>& occurrences)
+		{
+			const auto isPicture = [](const Occurrence& occurrence)
+			{
+				auto* symbol = qobject_cast<Element*>(occurrence.item.data());
+				return symbol
+					   && ! symbol->elementInformations()
+								.value(QStringLiteral("panel_of"))
+								.toString()
+								.isEmpty();
+			};
+			bool			drawn = false;
+			QSet<QString>	parts;
+			QSet<QString>	picture_parts;
+			QSet<Diagram*>	folios;
+			for (const Occurrence& occurrence : std::as_const(occurrences))
+			{
+				const bool picture = isPicture(occurrence);
+				if (picture)
+				{
+					Diagram* folio = diagramOf(occurrence.item);
+					if (folios.contains(folio)) return;
+					folios.insert(folio);
+				}
+				else
+					drawn = true;
+				if (! occurrence.part.isEmpty())
+					(picture ? picture_parts : parts).insert(occurrence.part);
+			}
+			if (! drawn || folios.isEmpty()
+				|| (! parts.isEmpty() && ! parts.contains(picture_parts)))
+				return;
+			occurrences.removeIf(isPicture);
+		}
+
 		// A device drawn again on a cabinet layout is the device of the
 		// schematic: its drawing there takes the entity of the one wired
 		// device of that label. Not when another
@@ -503,10 +542,6 @@ namespace DuplicateLabels
 							info.value(QStringLiteral("exclude_from_bom"))
 								.toString()))
 						continue;
-						//The picture of a device on a cabinet layout
-					if (! info.value(QStringLiteral("panel_of"))
-							  .toString().isEmpty())
-						continue;
 						//The ID of the device it waits for, not one of its own
 					if (DeviceById::holdsKeptId(part)) continue;
 					const QString label = identifier(displayedLabel(part));
@@ -595,6 +630,9 @@ namespace DuplicateLabels
 				components[it.key()].append(symbol.occurrence);
 			}
 		}
+		if (rule != ComponentRule::SameDesignation)
+			for (auto it = components.begin(); it != components.end(); ++it)
+				dropPictures(it.value());
 		// Symbols each drawing another part of one device type are one
 		// device: a lit button and its lamp. Two drawing the same part, or
 		// naming different part numbers, still clash. The types are looked
