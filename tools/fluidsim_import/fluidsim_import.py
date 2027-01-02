@@ -750,6 +750,11 @@ def default_qet():
 
 
 def main(argv=None):
+    # QElectroTech reads UTF-8. The Python its Windows packages install
+    # ignores PYTHONUTF8 and PYTHONIOENCODING.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("paths", nargs="*", type=Path, help=".circ files or a folder, OUTPUT.qet last")
     ap.add_argument("--qet", type=Path, default=None, help="the QElectroTech executable that writes the project")
