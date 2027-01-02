@@ -70,6 +70,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
 #include <QListWidget>
@@ -178,6 +179,55 @@ class tst_panellayout : public QObject
 	}
 
 	static bool near(double a, double b) {return qAbs(a - b) < 1e-6;}
+
+private:
+	static void inform(Element *element, const QMap<QString, QString> &values)
+	{
+		auto info = element->elementInformations();
+		for (auto it = values.cbegin(); it != values.cend(); ++it) info.addValue(it.key(), it.value());
+		element->setElementInformations(info);
+	}
+	Element *sized(Diagram *folio, const QString &label, double x, const QString &width = "45")
+	{
+		auto *element = symbol(folio, label, QPointF(x, 20));
+		inform(element, {{QETInformation::ELMT_WIDTH, width}, {QETInformation::ELMT_HEIGHT, "90"}});
+		return element;
+	}
+	static void plantOf(Diagram *folio, const QString &plant)
+	{
+		auto properties = folio->border_and_titleblock.exportTitleBlock();
+		properties.plant = plant;
+		folio->border_and_titleblock.importTitleBlock(properties);
+	}
+	QList<PanelBuilder::Candidate> named(const QStringList &labels) const
+	{
+		QList<PanelBuilder::Candidate> out;
+		for (const auto &c : PanelBuilder::candidates(m_folio))
+			if (labels.contains(c.label)) out << c;
+		return out;
+	}
+	void mouse(const QPointF &at)
+	{
+		QGraphicsSceneMouseEvent event(QEvent::GraphicsSceneMousePress);
+		event.setScenePos(at);
+		event.setButton(Qt::LeftButton);
+		event.setButtons(Qt::LeftButton);
+		QCoreApplication::sendEvent(m_folio, &event);
+	}
+		// the settings of the one by one placing, put back at the end
+	auto oneByOne(bool snap)
+	{
+		const bool previous = PanelSnap::enabled(), previous_sync = PanelFootprint::enabled();
+		PanelSnap::setEnabled(snap);
+		PanelFootprint::setEnabled(true);
+		QetSettings::setPlacePanelDevicesByHand(true);
+		return qScopeGuard([this, previous, previous_sync] {
+			m_folio->clearEventInterface();
+			PanelSnap::setEnabled(previous);
+			PanelFootprint::setEnabled(previous_sync);
+			QetSettings::setPlacePanelDevicesByHand(false);
+		});
+	}
 
 private slots:
 	void initTestCase()
@@ -2670,6 +2720,10 @@ private slots:
 		QVERIFY(beside);
 		QCOMPARE(m_folio->undoStack().index(), before + 2);    // a step for each
 		click(p.center(), Qt::RightButton);
+		QGraphicsSceneMouseEvent release(QEvent::GraphicsSceneMouseRelease);
+		release.setScenePos(p.center());
+		release.setButton(Qt::RightButton);
+		QCoreApplication::sendEvent(m_folio, &release);
 		QTRY_VERIFY(!m_folio->eventInterfaceIsRunning());
 		QCOMPARE(placed().size(), 2);
 			// taken off the layout: on the list again
@@ -2693,6 +2747,271 @@ private slots:
 		QTRY_VERIFY(!m_folio->eventInterfaceIsRunning());
 		QCOMPARE(placed().size(), 3);
 	}
+		// what the review of the one by one placing found
+	void oneDeviceOnceOnEachPlate()
+	{
+		const bool previous_sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {PanelFootprint::setEnabled(previous_sync);});
+		const auto reported = [this](const QString &label) {
+			for (const auto &group : DuplicateLabels::find(project()))
+				if (group.label == label) return true;
+			return false;
+		};
+			// a second picture on the same plate is still a duplicate
+		for (bool sync : {false, true}) {
+			PanelFootprint::setEnabled(sync);
+			m_folio = project()->addNewDiagram();
+			auto *plate = surface();
+			const QString label = sync ? "TW1" : "TW0";
+			sized(project()->addNewDiagram(), label, 20);
+			QCOMPARE(PanelBuilder::placeDevices(plate, named({label})), 1);
+			QVERIFY(!reported(label));
+			QCOMPARE(PanelBuilder::placeDevices(plate, named({label})), 1);
+			QVERIFY(reported(label));
+		}
+			// so is a picture with another part number than the device
+		PanelFootprint::setEnabled(false);
+		m_folio = project()->addNewDiagram();
+		auto *plate = surface();
+		auto *device = sized(project()->addNewDiagram(), "TW2", 20);
+		inform(device, {{QETInformation::ELMT_MANUFACTURER_REF, "ABC"}});
+		QCOMPARE(PanelBuilder::placeDevices(plate, named({"TW2"})), 1);
+		for (Element *e : m_folio->elements())
+			inform(e, {{QETInformation::ELMT_MANUFACTURER_REF, "ABC"}});
+		QVERIFY(!reported("TW2"));
+		for (Element *e : m_folio->elements())
+			inform(e, {{QETInformation::ELMT_MANUFACTURER_REF, "DEF"}});
+		QVERIFY(reported("TW2"));
+	}
+
+		// the same label in two plants is two devices, also when the plant
+		// is the one of the folio
+	void lampOfAnotherPlant()
+	{
+		const bool previous_sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {PanelFootprint::setEnabled(previous_sync);});
+		PanelFootprint::setEnabled(true);
+		surface();
+		auto *first = project()->addNewDiagram(), *second = project()->addNewDiagram();
+		plantOf(first, "A1");
+		plantOf(second, "A2");
+		inform(sized(first, "LK1", 20), {{QETInformation::ELMT_DEVICE_TYPE, "T"},
+										 {QETInformation::ELMT_MANUFACTURER_REF, "ABC"}});
+		inform(symbol(second, "LK1", QPointF(20, 20)), {{QETInformation::ELMT_DEVICE_TYPE, "T"}});
+		QCOMPARE(named({"LK1"}).size(), 2);
+		plantOf(second, "A1");
+		QCOMPARE(named({"LK1"}).size(), 1);
+	}
+
+		// a picture placed without the link to its symbol counts for the
+		// button, and its lamp is not offered for it
+	void lampOfAPlacedButton()
+	{
+		const bool previous_sync = PanelFootprint::enabled();
+		const auto restore = qScopeGuard([&] {PanelFootprint::setEnabled(previous_sync);});
+		PanelFootprint::setEnabled(false);
+		auto *plate = surface();
+		auto *schematic = project()->addNewDiagram();
+		auto *button = sized(schematic, "LO1", 20);
+		inform(button, {{QETInformation::ELMT_DEVICE_TYPE, "T"},
+						{QETInformation::ELMT_MANUFACTURER_REF, "ABC"}});
+		inform(symbol(schematic, "LO1", QPointF(80, 20)), {{QETInformation::ELMT_DEVICE_TYPE, "T"}});
+		QCOMPARE(PanelBuilder::placeDevices(plate, named({"LO1"})), 1);
+		PanelFootprint::setEnabled(true);
+		const auto left = named({"LO1"});
+		QCOMPARE(left.size(), 1);
+		QCOMPARE(left.first().element, button);
+		QVERIFY(left.first().placed);
+	}
+
+	void spareTerminalsOfAPart()
+	{
+		const auto restore = qScopeGuard([] {QetSettings::setStripSizeOfParts(false);});
+		auto *strip = project()->newTerminalStrip(QString(), QString(), QStringLiteral("XSP"));
+		ElementData data;
+		data.m_type = ElementData::Terminal;
+		data.m_informations.addValue(QETInformation::ELMT_WIDTH, "5,1");
+		data.m_informations.addValue(QETInformation::ELMT_HEIGHT, "60.5");
+		strip->insertSpareTerminals(0, {RealTerminal::createSpare(data)});
+		QVERIFY(PanelBuilder::terminalWidths(strip) != QList<double>{5.1});
+		QetSettings::setStripSizeOfParts(true);
+		QCOMPARE(PanelBuilder::terminalWidths(strip), QList<double>{5.1});
+		QCOMPARE(PanelBuilder::terminalHeight(strip), 60.5);
+	}
+
+		// started again while it runs: the first device snaps as well
+	void oneByOneStartedAgain()
+	{
+		const auto restore = oneByOne(true);
+		auto *plate = surface();
+		const QRectF p = PanelLayout(plate).sceneRect();
+		auto *rail = PanelBuilder::addProfile(plate, PanelData::defaults(PanelData::DinRail), true, 500, 35, 403);
+		const double middle = rail->mapToScene(rail->rect()).boundingRect().center().y();
+		sized(project()->addNewDiagram(), "LR1", 60);
+		for (int i = 0; i < 2; ++i)
+			m_folio->setEventInterface(new DiagramEventPlacePanelDevices(m_folio, named({"LR1"})));
+		mouse(QPointF(p.left() + 200, middle + 4));
+		const auto devices = PanelLayout(plate).devices();
+		QCOMPARE(devices.size(), 1);
+		QVERIFY(near(PanelLayout::deviceRect(devices.first().element, PanelLayout(plate).mmPerUnit())
+							 .center().y(), middle));
+	}
+
+		// the project changes while the devices wait at the pointer
+	void oneByOneFollowsTheProject()
+	{
+		const auto restore = oneByOne(true);
+		auto *plate = surface();
+		const QRectF p = PanelLayout(plate).sceneRect();
+		const double k = PanelLayout(plate).mmPerUnit();
+		auto *schematic = project()->addNewDiagram();
+		for (int i = 1; i < 4; ++i) sized(schematic, QString("LQ%1").arg(i), 60 * i);
+		auto *tool = new DiagramEventPlacePanelDevices(m_folio, named({"LQ1", "LQ2", "LQ3"}));
+		m_folio->setEventInterface(tool);
+		const QPointF at = p.topLeft() + QPointF(103, 200);
+		mouse(at);
+		QCOMPARE(tool->current(), QString("LQ2"));
+		const QRectF gone = PanelLayout::deviceRect(PanelLayout(plate).devices().first().element, k);
+			// taken back: it follows again, and nothing stops at its edge
+		project()->undoStack()->undo();
+		QCOMPARE(tool->current(), QString("LQ1"));
+		QGraphicsSceneMouseEvent move(QEvent::GraphicsSceneMouseMove);
+		move.setScenePos(QPointF(gone.right() + 22.5 / k + 4, gone.center().y()));
+		QCoreApplication::sendEvent(m_folio, &move);
+		QVERIFY(PanelSnap::guides().isEmpty());
+		project()->undoStack()->redo();
+		QCOMPARE(tool->current(), QString("LQ2"));
+			// placed in another way: no second picture of it
+		QCOMPARE(PanelBuilder::placeDevices(plate, named({"LQ2"})), 1);
+		QCOMPARE(tool->current(), QString("LQ3"));
+		QCOMPARE(PanelBuilder::placeDevices(plate, named({"LQ3"})), 1);
+		QTRY_VERIFY(!m_folio->eventInterfaceIsRunning());
+	}
+
+		// what is placed belongs to the surface, and fits on it
+	void oneByOneStaysOnTheSurface()
+	{
+		const auto restore = oneByOne(false);
+		auto *plate = surface();
+		const QRectF p = PanelLayout(plate).sceneRect();
+		auto *schematic = project()->addNewDiagram();
+		sized(schematic, "LE1", 60);
+		for (double inside = 0.5; inside < 5; inside += 0.5) {
+			m_folio->setEventInterface(new DiagramEventPlacePanelDevices(m_folio, named({"LE1"})));
+			mouse(QPointF(p.left() + inside, p.center().y()));
+			QVERIFY(named({"LE1"}).first().placed);
+			QCOMPARE(PanelLayout(plate).devices().size(), 1);
+			project()->undoStack()->undo();
+		}
+		sized(schematic, "LL1", 120, "4500");
+		auto *tool = new DiagramEventPlacePanelDevices(m_folio, named({"LL1"}));
+		m_folio->setEventInterface(tool);
+		mouse(p.center());
+		QVERIFY(!named({"LL1"}).first().placed);
+		QCOMPARE(tool->current(), QString("LL1"));
+	}
+
+		// the dialog: what the filter finds, and Enter in it; then Escape
+		// and the right button, wherever the keyboard was
+	void oneByOneDialog()
+	{
+		const auto restore = oneByOne(false);
+		surface();
+		auto *schematic = project()->addNewDiagram();
+		inform(sized(schematic, "LF1", 20), {{QETInformation::ELMT_PLANT, "Mill9"},
+											 {QETInformation::ELMT_LOCATION, "Gate"}});
+		sized(schematic, "LF2", 80);
+		sized(schematic, "LF3", 140, "4500");
+		auto *editor = QetAppTest::editor();
+		editor->show();
+		editor->currentProjectView()->showDiagram(m_folio);
+		auto *menu = editor->findChild<PanelMenu *>(QStringLiteral("cabinet_layout_menu"));
+		auto *action = menu ? menu->findChild<QAction *>(QStringLiteral("panel_place_devices")) : nullptr;
+		QVERIFY(action);
+		const auto listed = [](QDialog *dialog, const QString &wanted) {
+			dialog->findChild<QLineEdit *>(QStringLiteral("place_filter_le"))->setText(wanted);
+			auto *table = dialog->findChild<QTableWidget *>();
+			QStringList out;
+			for (int i = 0; i < table->rowCount(); ++i)
+				if (!table->isRowHidden(i)) out << table->item(i, 0)->text();
+			return out.join(QLatin1Char(' '));
+		};
+		QStringList found;
+		bool open = false;
+		QTimer::singleShot(100, editor, [&] {
+			auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			for (const QString &wanted : {"Mill9*", "Gate*", "*ate", "Mi*9", "LF*2"})
+				found << listed(dialog, wanted);
+			listed(dialog, "LF");
+			auto *filter = dialog->findChild<QLineEdit *>(QStringLiteral("place_filter_le"));
+			filter->setFocus();
+			QTest::keyClick(filter, Qt::Key_Return);
+			open = dialog->isVisible();
+			if (open) dialog->reject();
+		});
+		action->trigger();
+		QCOMPARE(found, (QStringList{"LF1", "LF1", "LF1", "LF1", "LF2"}));
+		QVERIFY(open);
+		QVERIFY(!named({"LF1"}).first().placed);
+
+		auto *view = editor->currentProjectView()->currentDiagram();
+		QLineEdit elsewhere(editor);
+		elsewhere.show();
+		editor->activateWindow();
+		QCoreApplication::processEvents();
+		elsewhere.setFocus();
+		QString told;
+		QTimer::singleShot(100, editor, [&] {
+			auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+			if (!dialog) return;
+			listed(dialog, "LF");
+			QTimer::singleShot(100, editor, [&] {
+				if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+					told = box->text();
+					box->accept();
+				}
+			});
+			dialog->findChild<QPushButton *>(QStringLiteral("place_one_by_one_btn"))->click();
+		});
+		action->trigger();
+		QCoreApplication::processEvents();
+		QVERIFY2(told.contains("LF3") && !told.contains("LF1"), qPrintable(told));
+		QVERIFY(m_folio->eventInterfaceIsRunning());
+		QCOMPARE(editor->focusWidget(), view);
+		QTest::keyClick(view, Qt::Key_Escape);
+		QVERIFY(!m_folio->eventInterfaceIsRunning());
+
+			// the menu comes with the press on X11, with the release on Windows
+		for (bool with_release : {false, true}) {
+			m_folio->setEventInterface(new DiagramEventPlacePanelDevices(m_folio, named({"LF1"})));
+			const QPoint at = view->viewport()->rect().center(), global = view->viewport()->mapToGlobal(at);
+			bool menu_opened = false;
+			QTimer::singleShot(200, editor, [&] {
+				if (auto *popup = QApplication::activePopupWidget()) {
+					menu_opened = true;
+					popup->close();
+				}
+			});
+			const auto button = [&](QEvent::Type type, Qt::MouseButtons buttons) {
+				QMouseEvent event(type, at, global, Qt::RightButton, buttons, Qt::NoModifier);
+				QCoreApplication::sendEvent(view->viewport(), &event);
+			};
+			const auto ask = [&] {
+				QContextMenuEvent event(QContextMenuEvent::Mouse, at, global);
+				QCoreApplication::sendEvent(view->viewport(), &event);
+			};
+			button(QEvent::MouseButtonPress, Qt::RightButton);
+			if (!with_release) ask();
+			button(QEvent::MouseButtonRelease, Qt::NoButton);
+			if (with_release) ask();
+			QTest::qWait(300);
+			QVERIFY(!menu_opened);
+			QVERIFY(!m_folio->eventInterfaceIsRunning());
+			QCOMPARE(view->contextMenuPolicy(), Qt::DefaultContextMenu);
+		}
+	}
+
 
 	void dragSnapsToNeighboursAndRail()
 	{
