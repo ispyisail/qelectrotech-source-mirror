@@ -208,6 +208,7 @@ private slots:
 		m_project = m_diagram->project();
 		QVERIFY(add(QStringLiteral("lying"), pin(-10, 0, "w") + pin(10, 0, "e")));
 		QVERIFY(add(QStringLiteral("upright"), pin(0, -10, "n") + pin(0, 10, "s")));
+		QVERIFY(add(QStringLiteral("two_right"), pin(10, -20, "e") + pin(10, 20, "e")));
 		QVERIFY(add(QStringLiteral("breaker"),
 					pin(0, -10, "n") + pin(20, -10, "n") + pin(40, -10, "n")
 					+ pin(0, 10, "s") + pin(20, 10, "s") + pin(40, 10, "s")));
@@ -1168,6 +1169,32 @@ private slots:
 				QVERIFY(!stretch.contains(load->terminals().at(1)->dockConductor()));
 			}
 		}
+	}
+
+		/// Straight below the upper of two pins on one side: not over the
+		/// lower one
+	void aBranchGoesPastTheOtherPinOfTheSide()
+	{
+		QetSettings::setDrawnWireJoinsWire(true);
+		const auto off = qScopeGuard([]() {QetSettings::setDrawnWireJoinsWire(false);});
+		m_y += 200;
+		Element *left = put(QStringLiteral("lying"), {100, m_y + 100});
+		Element *right = put(QStringLiteral("lying"), {500, m_y + 100});
+		wire(left, right);
+		Element *load = put(QStringLiteral("two_right"), {300, m_y});
+		Terminal *upper = load->terminals().at(0), *lower = load->terminals().at(1);
+		if (upper->dockConductor().y() > lower->dockConductor().y()) std::swap(upper, lower);
+		const qreal line = left->terminals().at(1)->dockConductor().y();
+		drawTo(upper, {upper->dockConductor().x(), line});
+		QCOMPARE(upper->conductors().size(), 1);
+		const QList<QPointF> way = upper->conductors().first()->scenePoints();
+		for (int i = 1 ; i < way.size() ; ++i)
+			QVERIFY(!QRectF(way.at(i - 1), way.at(i)).normalized()
+					.adjusted(-1, -1, 1, 1).contains(lower->dockConductor()));
+			//From the lower one nothing is in the way: straight down
+		drawTo(lower, {lower->dockConductor().x(), line});
+		QCOMPARE(lower->conductors().first()->scenePoints().at(1),
+				 QPointF(lower->dockConductor().x(), line));
 	}
 
 		/// What a cable says of its core is not for a wire branched off it

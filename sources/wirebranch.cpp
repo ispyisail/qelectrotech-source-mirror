@@ -75,7 +75,20 @@ namespace {
 		};
 		const QPointF dock = turned(from->dockConductor());
 		const QPointF end = turned(target);
-		if ((end.y() - dock.y()) * out >= 0)
+		const qreal ahead = (end.y() - dock.y()) * out;
+			//Straight beside the terminal, over another pin on that side of
+			//the symbol: one step out first
+		if (qAbs(ahead) < 0.01 && from->parentElement()) {
+			const QPointF out_of_it {0, out * step};
+			for (const Terminal *pin : from->parentElement()->terminals()) {
+				const QPointF other = pin->dockConductor();
+				if (pin != from && QLineF(other, pointOn(from->dockConductor(),
+						target, other, other)).length() < 1)
+					return {from->dockConductor(), turned(dock + out_of_it),
+							turned(end + out_of_it), target};
+			}
+		}
+		if (ahead >= 0)
 			return {};
 		QRectF body(from->dockConductor(), QSizeF());
 		if (const Element *element = from->parentElement())
