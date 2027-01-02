@@ -21,6 +21,7 @@
 #include <QString>
 
 class QETProject;
+class TerminalElement;
 
 /**
  * The TerminalStripAutoImport namespace works out the terminal strips of a
@@ -46,12 +47,13 @@ class QETProject;
  * - "re-group all terminals" also moves a placed terminal whose label
  *   prefix or plant and location no longer match its strip, for the case
  *   where the user corrects a terminal afterwards. Existing strips are
- *   never re-sorted.
+ *   re-sorted only when the user asks for it.
  *
  * The import is idempotent : a second run adds nothing, the terminals
  * of a strip the user ordered or completed by hand are never re-ordered,
- * only new terminals are added (at the end of the strip). Only a strip
- * created by the import itself is sorted. When nothing has to change,
+ * only new terminals are added (each at its place in the order). Only a
+ * strip created by the import itself is sorted, unless the user asks for
+ * the others to be sorted too. When nothing has to change,
  * nothing is pushed to the undo stack : the project stays untouched.
  */
 namespace TerminalStripAutoImport
@@ -60,6 +62,7 @@ namespace TerminalStripAutoImport
 	{
 		int terminals = 0;	///< Terminals added to a strip, moved ones included
 		int strips = 0;		///< Terminal strips created
+		int sorted = 0;		///< Terminal strips re-sorted because the reader asked for it
 	};
 
 	/**
@@ -93,11 +96,35 @@ namespace TerminalStripAutoImport
 	 * action) only places free terminals, placed ones are never touched.
 	 * True (the "re-group all terminals" action) also moves a placed
 	 * terminal whose label prefix or plant and location no longer match
-	 * its strip. Existing strips are never re-sorted.
+	 * its strip.
+	 * @param resort_existing : false (default) never re-sorts a
+	 * strip which already exists. True sorts the strips of the
+	 * project as well, the way a strip this action creates is sorted,
+	 * so that a terminal moved into a strip which already existed ends
+	 * up where its place in the drawing says.
 	 * @return What has been done. Empty : nothing was pushed, the
 	 * project is untouched.
 	 */
-	ImportResult importFreeTerminals(QETProject *project, bool move_placed = false);
+	ImportResult importFreeTerminals(QETProject *project, bool move_placed = false,
+									 bool resort_existing = false);
+
+	/**
+	 * @return true if @a element is a terminal in no strip yet, and
+	 * @a label, or its own when that is empty, names one
+	 */
+	bool namesStrip(TerminalElement *element, const QString &label = QString());
+
+	/**
+	 * @brief addToStripOfLabel
+	 * Put @a element, a terminal in no strip yet whose label names one
+	 * ("X1:2", not "2"), at the end of that strip, creating the strip
+	 * when it does not exist. For a terminal just labelled: the steps go
+	 * on the undo stack one by one, the caller opens the macro. The strip
+	 * is the one of its plant and location, its folio's when it has none:
+	 * the terminals the Label and part window counts together.
+	 * @return true if it is in a strip now which it was not in before
+	 */
+	bool addToStripOfLabel(TerminalElement *element);
 }
 
 #endif // TERMINALSTRIPAUTOIMPORT_H

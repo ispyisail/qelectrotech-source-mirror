@@ -27,6 +27,8 @@
 #include <QUuid>
 #include <QVector>
 
+#include <optional>
+
 class QETProject;
 
 /**
@@ -87,9 +89,19 @@ class ProjectCheck
 			PlcAddressTwice,   ///< one PLC address on several channels
 			TitleFieldsEmpty,  ///< title block fields left empty (TitleBlockCheck)
 			TitleFieldsDiffer, ///< title block fields that say different things
-			EmptyFolios        ///< folios with nothing drawn on them
+			EmptyFolios,       ///< folios with nothing drawn on them
+			MotorCircuits      ///< motors with no protective device, or nothing to switch them
 		};
 		Q_ENUM(Kind)
+
+			/// How much a finding of a check matters: the panel lists the
+			/// gravest first
+		enum class Severity {
+			Error,   ///< the circuit is wrong or unsafe, or two things are one
+			Warning, ///< something is likely missing or wrong
+			Notice   ///< how it is drawn, or data still to fill in
+		};
+		Q_ENUM(Severity)
 
 			/// Where a finding is. One of item, element, wires or diagram says what
 			/// to show; a place with none of them is a line of detail only.
@@ -136,6 +148,12 @@ class ProjectCheck
 				/// sorted: accepted by the first, it stays accepted while
 				/// that wire is there, whichever others come or go
 			QList<QUuid> one_of;
+				/// When it matters less or more than severity() of its check
+			std::optional<Severity> severity;
+				/// Whether it is accepted place by place, under the id each
+				/// would have alone: what joins the group later is not.
+				/// The check keeps the accepted places apart from the others
+			bool each_place = false;
 		};
 
 		struct Result {
@@ -158,6 +176,7 @@ class ProjectCheck
 		static bool kindFromId(const QString &id, Kind *kind);
 			/// Where the check's own window is, with its options
 		static QString toolTip(Kind kind);
+		static Severity severity(Kind kind);
 			/// Whether @p kind is a rule of the millimetre scale: off in
 			/// a project until it is drawn to scale (CheckSettings)
 		static bool onlyForScale(Kind kind);

@@ -20,6 +20,10 @@
 #include "diagramcommands.h"
 #include "diagramcontent.h"
 #include "diagramview.h"
+#include "createdxf.h"
+#include "drawinglayers/drawinglayers.h"
+#include "dxfexport.h"
+#include "exportproperties.h"
 #include "dataBase/projectdatabase.h"
 #include "elementsmover.h"
 #include "qetgraphicsitem/cabinetlayoutreferenceitem.h"
@@ -32,7 +36,13 @@
 #include "undocommand/removediagramcommand.h"
 
 #include <QDomDocument>
+#include <QFile>
+#include <QLineEdit>
+#include <QTemporaryDir>
 #include <QMimeData>
+#include <QSignalSpy>
+#include <QSortFilterProxyModel>
+#include <QTreeView>
 #include <memory>
 #include <QtTest>
 
@@ -474,6 +484,107 @@ private slots:
 		QVERIFY(!box->isOrphaned());
 	}
 
+		//Wiki review of #2337: a size with a decimal comma (imported or
+		//older data) gives the box its size, and the device can be dropped
+	void decimalCommaSizeIsRead()
+	{
+		setSize(m_device, QStringLiteral("17,6"), QStringLiteral(" 90 "), QStringLiteral("70,5"));
+		QVERIFY(CabinetLayoutReferenceItem::hasSize(m_device, false));
+		QVERIFY(CabinetLayoutReferenceItem::hasSize(m_device, true));
+		auto *box = place(m_device, false);
+		QCOMPARE(box->boxRect().size(), QSizeF(35.2, 180));
+	}
+
+		//Wiki review of #2337: the DXF export draws the boxes, as the SVG
+		//export does
+	void dxfExportDrawsTheBoxes()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const auto exportLayout = [&](const QString &name) {
+			ExportProperties properties;
+			properties.dxf_blocks = false;
+			properties.dxf_attributes = false;
+			const QSize folio = DxfExport::folioSize(m_layout, properties);
+			const QString path = dir.filePath(name);
+			DxfExport::write(m_layout, folio.width(), folio.height(), path, properties);
+			QFile file(path);
+			return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+		};
+		const QByteArray without = exportLayout(QStringLiteral("without.dxf"));
+		QVERIFY(!without.isEmpty());
+		place(m_device, false);
+		const QByteArray with = exportLayout(QStringLiteral("with.dxf"));
+		QVERIFY(with.size() > without.size());
+		const QString label = m_device->actualLabel();
+		if (!label.isEmpty())
+			QVERIFY(with.contains(label.toUtf8()));
+	}
+
+		//The picture of a device in the DXF: shapes that are only filled are
+		//outlined, an open path stays open, a shape filled and stroked is
+		//written once, and all take the colour of the layer
+	void dxfExportDrawsThePicture()
+	{
+		QTemporaryDir dir;
+		QVERIFY(dir.isValid());
+		const QString path = dir.filePath(QStringLiteral("picture.dxf"));
+			//The entities added by the box holding @p shapes: each POLYLINE
+			//as its number of points, and the colours used
+		const auto exported = [&](const QByteArray &shapes, QList<int> &points, QSet<QString> &colours) {
+			ElementData data = m_device->elementData();
+			data.m_layout_reference.source = QStringLiteral("direct");
+			data.m_layout_reference.format = QStringLiteral("svg");
+			data.m_layout_reference.data = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 45 90\">"
+					+ shapes + "</svg>";
+			m_device->setElementData(data);
+			auto *box = place(m_device, false);
+			QVERIFY(box->hasLayoutPicture());
+			DrawingLayers::setLayerOf(box, QStringLiteral("Boxes"));
+			ExportProperties properties;
+			properties.dxf_blocks = false;
+			properties.dxf_attributes = false;
+			DxfExport::write(m_layout, 1000, 1000, path, properties);
+			remove(box);
+			QFile file(path);
+			QVERIFY(file.open(QIODevice::ReadOnly));
+			const QStringList lines = QString::fromUtf8(file.readAll()).split(QStringLiteral("\r\n"));
+			points.clear();
+			colours.clear();
+			QString entity, layer;
+			for (int i = 0 ; i + 1 < lines.size() ; i += 2) {
+				const QString code = lines.at(i).trimmed();
+				if (code == QLatin1String("0")) {
+					entity = lines.at(i + 1);
+					layer.clear();
+				} else if (code == QLatin1String("8")) {
+					layer = lines.at(i + 1);
+					if (layer != QLatin1String("Boxes")) continue;
+					if (entity == QLatin1String("POLYLINE")) points << 0;
+					else if (entity == QLatin1String("VERTEX") && !points.isEmpty()) ++points.last();
+				} else if (code == QLatin1String("62") && layer == QLatin1String("Boxes")) {
+					colours << lines.at(i + 1).trimmed();
+				}
+			}
+		};
+		QList<int> points;
+		QSet<QString> colours;
+			//The box itself is the first POLYLINE, of 5 points
+		exported("<rect x='5' y='5' width='20' height='50' fill='#00ff00'/>", points, colours);
+		QCOMPARE(points, QList<int>({5, 5}));
+		exported("<path d='M5 5 L30 5 L30 50' fill='none' stroke='black'/>", points, colours);
+		QCOMPARE(points, QList<int>({5, 3}));
+		exported("<rect x='5' y='5' width='20' height='50' fill='#00ff00' stroke='black'/>", points, colours);
+		QCOMPARE(points, QList<int>({5, 5}));
+
+		DrawingLayers::Set set;
+		set.layers.append({QStringLiteral("Boxes"), true});
+		set.layers.last().color = Qt::red;
+		m_project->setDrawingLayers(set);
+		exported("<rect x='5' y='5' width='20' height='50' fill='#00ff00'/>", points, colours);
+		QCOMPARE(colours, QSet<QString>({QString::number(Createdxf::dxfColor(QColor(Qt::red)))}));
+	}
+
 		//Part 3: the dock lists the devices with a size, a placed one grey
 	void dockListsTheDevicesWithASize()
 	{
@@ -519,6 +630,59 @@ private slots:
 		m_layout->setCabinetLayoutView(Diagram::CabinetLayoutSide);
 		model = listFor(m_layout);
 		QVERIFY(rowOf(*model, m_device->uuid()).data(CabinetLayoutDeviceModel::PlaceableRole).toBool());
+	}
+
+		//Review of #2361: a reload keeps the folios the user collapsed and
+		//the selected device; a filter opens every folio until cleared
+	void dockKeepsCollapsedFoliosAndSelection()
+	{
+		m_project->dataBase()->updateDB();
+		CabinetLayoutDockWidget dock;
+		dock.show();
+		dock.setProject(m_project);
+		dock.setActiveFolio(m_layout);
+		auto *tree = dock.findChild<QTreeView *>();
+		QVERIFY(tree);
+		QTRY_VERIFY(tree->model()->rowCount() > 0);
+
+		const auto deviceRow = [tree, this]() {
+			const QModelIndexList found = tree->model()->match(tree->model()->index(0, 0),
+				CabinetLayoutDeviceModel::UuidRole, m_device->uuid(), 1,
+				Qt::MatchExactly | Qt::MatchRecursive);
+			return found.isEmpty() ? QModelIndex() : found.first();
+		};
+		QModelIndex device = deviceRow();
+		QVERIFY(device.isValid());
+		tree->setCurrentIndex(device);
+			//As a user would: on the laid out list
+		tree->doItemsLayout();
+		tree->collapse(device.parent());
+		QVERIFY(!tree->isExpanded(device.parent()));
+
+			//Another reload, as after a device is placed
+		QSignalSpy reloaded(dock.model(), &QAbstractItemModel::rowsInserted);
+		dock.setActiveFolio(m_device->diagram());
+		QTRY_VERIFY(!reloaded.isEmpty());
+		QApplication::processEvents();
+		device = deviceRow();
+		QVERIFY(device.isValid());
+		QVERIFY(!tree->isExpanded(device.parent()));
+		QCOMPARE(tree->currentIndex(), device);
+
+			//The other folios stay open
+		for (int row = 0 ; row < tree->model()->rowCount() ; ++row) {
+			const QModelIndex folio = tree->model()->index(row, 0);
+			if (folio != device.parent()) QVERIFY(tree->isExpanded(folio));
+		}
+
+		auto *filter = dock.findChild<QLineEdit *>();
+		QVERIFY(filter);
+		filter->setText(device.data().toString());
+		device = deviceRow();
+		QVERIFY(tree->isExpanded(device.parent()));
+		filter->clear();
+		device = deviceRow();
+		QVERIFY(!tree->isExpanded(device.parent()));
 	}
 
 		//A drop on a cabinet layout folio starts the placement of the box;

@@ -48,7 +48,9 @@ namespace DuplicateLabels
 	{
 		// Only when QET links them (coil and contacts) or, for terminal
 		// blocks, when they are on one potential: every other drawing is a
-		// device of its own, and a second one with the label clashes.
+		// device of its own, and a second one with the label clashes. But a
+		// drawing on a cabinet layout (its folio, or a plate) is the one wired
+		// device of that label, unless their part numbers differ.
 		LinkedOnly,
 		// Also when nothing links them: one designation (=plant+location
 		// -label, IEC 81346) names one device however often it is drawn.
@@ -144,6 +146,7 @@ namespace DuplicateLabels
 	// linked folio reports; terminal-type symbols (terminal blocks, splices,
 	// earth symbols) drawn on one potential are one component. Components
 	// only clash within one place; a linked device is at its master's.
+	// Symbols each drawing another part of one device type are one.
 	// With ComponentRule::SameDesignation, symbols of one label in one place
 	// which nothing links are one component unless their part numbers
 	// differ; terminal blocks still follow their potentials. With

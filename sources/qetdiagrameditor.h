@@ -32,6 +32,7 @@
 #include <QPointer>
 #include <QSignalMapper>
 #include <QUndoGroup>
+#include <memory>
 
 class QToolButton;
 class QLabel;
@@ -58,6 +59,8 @@ class AutoNumberingDockWidget;
 class DeviceNavigatorDockWidget;
 class CheckPanelDockWidget;
 class CabinetLayoutDockWidget;
+class PartsPanelDockWidget;
+struct MaterialRecord;
 class TerminalNumberingDialog;
 
 class KAutoSaveFile;
@@ -130,7 +133,9 @@ class QETDiagramEditor : public QETMainWindow
 		void setUpCheckPanelDock();
 		void setUpCabinetLayoutDock();
 		void updateCabinetLayoutDock();
+		void setUpPartsPanelDock();
 		void fillLiveCheckMenu();
+		void fillUnfinishedMenu();
 		void setUpActions       ();
 		void setUpToolBar       ();
 		void setUpMenu          ();
@@ -194,9 +199,11 @@ class QETDiagramEditor : public QETMainWindow
 		void slot_updateWindowsMenu();
 		void slot_updateAutoNumDock();
 		void insertElementFromCollection(const ElementsLocation &location);
+		void placePart(const MaterialRecord &part);
 		void insertLastElement();
 		void placeConnectionSymbol(int kind);
 		void rememberPlacedElement(const ElementsLocation &location);
+		void rememberPlacedPart(const MaterialRecord &part);
 		void showElementPicker();
 		void showShortcutBar();
 		void rebuildToolBars();
@@ -442,6 +449,7 @@ class QETDiagramEditor : public QETMainWindow
 		QToolButton *m_grid_step_button = nullptr;
 		QMenu *m_layers_status_menu = nullptr;		///< Status bar: quick layer visibility toggles and settings
 		QToolButton *m_layers_status_button = nullptr;	///< Status bar: Layers button beside the selection filter
+		QToolButton *m_unfinished_button = nullptr;	///< Status bar: what the drawing still lacks (LiveCheck::unfinished()), hidden when nothing
 		QToolButton *m_live_check_button = nullptr;	///< Status bar: what the last edits brought in (LiveCheck), hidden when nothing
 		QMenu *m_selection_filter_menu = nullptr;	///< What a click, a selection rectangle and Select All pick
 		QToolButton *m_selection_filter_button = nullptr;	///< Status bar: the selection filter, with the same menu
@@ -479,6 +487,8 @@ class QETDiagramEditor : public QETMainWindow
 		ElementsCollectionWidget *m_element_collection_widget;
 			/// Last element placed from the collection, for "insert last"
 		ElementsLocation m_last_inserted_element;
+			/// Set instead when a part of the materials lists came last
+		std::unique_ptr<MaterialRecord> m_last_inserted_part;
 			
 		DiagramPropertiesEditorDockWidget *m_selection_properties_editor;
 			/// Information of the one element on the clipboard, read when
@@ -517,6 +527,7 @@ class QETDiagramEditor : public QETMainWindow
 		DeviceNavigatorDockWidget *m_device_navigator_dock = nullptr;
 		CheckPanelDockWidget *m_check_panel_dock = nullptr;
 		CabinetLayoutDockWidget *m_cabinet_layout_dock = nullptr;
+		PartsPanelDockWidget *m_parts_panel_dock = nullptr;
 		int activeSubWindowIndex;
 		SearchAndReplaceWidget m_search_and_replace_widget;
 };

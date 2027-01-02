@@ -35,6 +35,7 @@
 #include "autoNum/numerotationcontext.h"
 #include "autoNum/numerotationcontextcommands.h"
 #include "autoNum/renumberelementscommand.h"
+#include "autoNum/wirenumberpattern.h"
 #include "cable/cable.h"
 #include "cable/cablemanager.h"
 #include "cable/cablepart.h"
@@ -42,6 +43,7 @@
 #include "bridge/bridgepart.h"
 #include "autoNum/elementautonumschemecommand.h"
 #include "diagram.h"
+#include "diagramevent/diagrameventinterface.h"
 #include "qetgraphicsitem/element.h"
 #include "qetgraphicsitem/structureboxitem.h"
 #include "qetgraphicsitem/conductor.h"
@@ -156,6 +158,9 @@ m_project_properties_handler{this}
 	m_plant_location_inherited = defaults.plant_and_location_inherited;
 	m_terminal_sides = defaults.terminal_sides;
 	m_designation_display = defaults.designation_display;
+	if (defaults.number_wires)
+		WireNumberPattern::write(m_project_properties,
+				WireNumberPattern::oneCount());
 	if (defaults.drawing_standard != DrawingStandard::AsBefore) {
 		m_project_properties.addValue(drawingStandardKey(),
 				drawingStandardName(defaults.drawing_standard));
@@ -648,6 +653,33 @@ QUuid QETProject::derivedUuid(const QByteArray &content)
 }
 
 static QByteArray diskHash(const QString &path, const QByteArray *content = nullptr);
+
+namespace {
+/**
+	Keeps the copies still on the mouse off the folios while the project is
+	written (DiagramEventInterface::setAside()), and puts them back
+*/
+class CarriedCopiesAside
+{
+	public:
+		explicit CarriedCopiesAside(const QETProject *project)
+		{
+			for (Diagram *diagram : project->builtFolios()) {
+				DiagramEventInterface *tool = diagram->eventInterface();
+				if (tool && tool->setAside()) m_tools << tool;
+			}
+		}
+		~CarriedCopiesAside()
+		{
+			for (const auto &tool : std::as_const(m_tools))
+				if (tool) tool->putBack();
+		}
+		Q_DISABLE_COPY(CarriedCopiesAside)
+
+	private:
+		QList<QPointer<DiagramEventInterface>> m_tools;
+};
+}
 
 /**
 	@brief QETProject::openFile
@@ -3340,6 +3372,7 @@ void QETProject::setOrigin(ProjectOrigin::Mode mode)
 */
 QDomDocument QETProject::toXml(QHash<int, QByteArray> *kept_folios, QStringList *kept_parts)
 {
+	const CarriedCopiesAside aside(this);
 		//With @p kept_parts, for a .qetz: a
 		//folio not built is written as <diagram qetz-kept-part="..."/>, its
 		//part and its rows copied by QetContainer::split()
@@ -3719,6 +3752,7 @@ QString QETProject::openFileFilter()
 */
 bool QETProject::writeDatabaseFile(const QString &path, QString *error)
 {
+	const CarriedCopiesAside aside(this);
 	storeSettings();
 	const QString previous = QetDbFile::isDatabasePath(m_disk_path) ? m_disk_path : QString();
 	return QetDbFile::save(m_data_base, path, error, nullptr,
@@ -3983,6 +4017,9 @@ QETResult QETProject::write(bool overwrite_changed)
 	if (!PreviousVersions::keep(m_file_path, PreviousVersions::count(), &backup_error))
 		qWarning().noquote() << "Previous version of" << m_file_path << "not kept:" << backup_error;
 	save_lap("previous version");
+
+		//A copy not dropped yet is not on its folio
+	const CarriedCopiesAside aside(this);
 
 		//The saved date, time and path go into the file being written, and
 		//only when there is something new to save: an unchanged project
@@ -8556,7 +8593,7 @@ void QETProject::scheduleAutoLink()
 */
 void QETProject::reportKeySourceChanged(Conductor *conductor)
 {
-	if (!chainsByWireFunction()) {
+	if (m_report_keys_held || !chainsByWireFunction()) {
 		return;
 	}
 		//A project opening keeps the links its file has, whoever made

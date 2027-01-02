@@ -775,6 +775,9 @@ target_compile_definitions(tst_pasteunbuiltsource PRIVATE
   QET_EXAMPLES_DIR="${QET_DIR}/examples")
 # Split-view materials list dialog with inline editing and creation.
 qet_add_app_test(tst_materiallistedit tst_materiallistedit.cpp)
+# Several materials lists searched together, only the user's own written to.
+qet_add_app_test(tst_materialotherlists tst_materialotherlists.cpp)
+qet_add_app_test(tst_partplacement tst_partplacement.cpp)
 # The picture of a device for a cabinet layout, on its symbol, and its
 # picker in the symbol editor.
 qet_add_app_test(tst_layoutreference tst_layoutreference.cpp)
@@ -870,6 +873,9 @@ qet_add_app_test(tst_stripwires tst_stripwires.cpp)
 # The cross-references and the header of a terminal strip plan, shrunk
 # until they fit when the user wants it.
 qet_add_app_test(tst_stripplantexts tst_stripplantexts.cpp)
+# How the terminal plans write their cross-references: a label set for the
+# project, as before without one.
+qet_add_app_test(tst_terminalplanxref tst_terminalplanxref.cpp)
 # The clamping point of each wire of a terminal block (issue #2136): the
 # manager and terminal list columns, and the plans' setting, off by default.
 qet_add_app_test(tst_terminalclamping tst_terminalclamping.cpp)
@@ -3456,3 +3462,7 @@ qet_add_app_test(tst_separatewires tst_separatewires.cpp)
 # the device is gone, and is saved, pasted, moved and undone like any
 # other drawing.
 qet_add_app_test(tst_cabinetlayout tst_cabinetlayout.cpp)
+
+# The DXF paint engine (review of #2380): a fill without outline is kept,
+# an open path stays open, and a drawing layer's colour applies to all.
+qet_add_app_test(tst_dxfpaintengine tst_dxfpaintengine.cpp)

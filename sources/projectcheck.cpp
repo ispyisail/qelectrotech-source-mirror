@@ -44,6 +44,7 @@
 #include "panel/paneldata.h"
 #include "panel/panellayout.h"
 #include "qetproject.h"
+#include "qetinformation.h"
 #include "qetunits.h"
 #include "projectcheck/contactdirection.h"
 #include "projectcheck/designationside.h"
@@ -144,7 +145,8 @@ QList<ProjectCheck::Kind> ProjectCheck::kinds()
 			Kind::ControlCircuit, Kind::WireProtection, Kind::ResidualCurrent,
 			Kind::CableCoreColors, Kind::SeveralNumbers,
 			Kind::PlcAddressTwice, Kind::TitleFieldsEmpty,
-			Kind::TitleFieldsDiffer, Kind::EmptyFolios};
+			Kind::TitleFieldsDiffer, Kind::EmptyFolios,
+			Kind::MotorCircuits};
 }
 
 QString ProjectCheck::title(Kind kind)
@@ -183,6 +185,7 @@ QString ProjectCheck::title(Kind kind)
 		case Kind::TitleFieldsEmpty: return tr("Empty title block fields");
 		case Kind::TitleFieldsDiffer: return tr("Title block fields that differ");
 		case Kind::EmptyFolios: return tr("Empty folios");
+		case Kind::MotorCircuits: return tr("Motors without protection or control");
 	}
 	return QString();
 }
@@ -233,8 +236,9 @@ QString ProjectCheck::toolTip(Kind kind)
 					  "cable: the cable core list would show it twice.");
 		case Kind::NoPartNumber:
 			return tr("Symbols the parts list holds that have no part number. Folio "
-					  "reports, junctions and symbols set to be left out of the bill "
-					  "of materials are not listed.");
+					  "reports, junctions, symbols set to be left out of the bill of "
+					  "materials and the contacts a device type brings with its part "
+					  "are not listed.");
 		case Kind::UnansweredPrompts:
 			return tr("Labels and texts of symbols, wires and folios that still hold a "
 					  "question mark or a ?name: what a macro asks for when it is placed, "
@@ -354,6 +358,14 @@ QString ProjectCheck::toolTip(Kind kind)
 		case Kind::EmptyFolios:
 			return tr("Folios with no symbol, wire, text, shape, picture or table. "
 					  "Off until it is switched on in Project properties.");
+		case Kind::MotorCircuits:
+			return tr("Motors with no fuse or circuit-breaker between them and the "
+					  "supply, or with nothing to switch them: no contactor, no drive "
+					  "and no switch of their own. The latter is only a notice, "
+					  "whatever protects the motor. The wires "
+					  "are followed through strip terminals and linked folio reports. "
+					  "Read from the names of the symbols and their folder in the "
+					  "collection. Off until it is switched on in Project properties.");
 	}
 	return QString();
 }
@@ -364,6 +376,54 @@ bool ProjectCheck::onlyForScale(Kind kind)
 		|| kind == Kind::LineWidths;
 }
 
+/**
+	@brief ProjectCheck::severity
+	No default: a new check has to choose.
+*/
+ProjectCheck::Severity ProjectCheck::severity(Kind kind)
+{
+	switch (kind) {
+		case Kind::DuplicateLabels:
+		case Kind::PotentialTypes:
+		case Kind::WireInTwoCables:
+		case Kind::ControlCircuit:
+		case Kind::WireProtection:
+		case Kind::ResidualCurrent:
+		case Kind::PlcAddressTwice:
+		case Kind::MotorCircuits:
+			return Severity::Error;
+		case Kind::OpenWireEnds:
+		case Kind::UnwiredSymbols:
+		case Kind::TerminalBranches:
+		case Kind::DeviceTypes:
+		case Kind::WiresPerTerminal:
+		case Kind::TerminalNames:
+		case Kind::PlcLooseEnds:
+		case Kind::UnlinkedContacts:
+		case Kind::UnlabelledDevices:
+		case Kind::PlcChannels:
+		case Kind::ClampingPoints:
+		case Kind::CableTargets:
+		case Kind::UnconnectedTerminals:
+		case Kind::CableCoreColors:
+		case Kind::SeveralNumbers:
+			return Severity::Warning;
+		case Kind::NoPartNumber:
+		case Kind::UnansweredPrompts:
+		case Kind::ConductorClearance:
+		case Kind::TextOnLines:
+		case Kind::LineWidths:
+		case Kind::DesignationSide:
+		case Kind::ContactDirection:
+		case Kind::LooseTerminals:
+		case Kind::TitleFieldsEmpty:
+		case Kind::TitleFieldsDiffer:
+		case Kind::EmptyFolios:
+			return Severity::Notice;
+	}
+	return Severity::Warning;
+}
+
 bool ProjectCheck::offByDefault(Kind kind)
 {
 	return kind == Kind::DesignationSide || kind == Kind::ContactDirection
@@ -372,7 +432,8 @@ bool ProjectCheck::offByDefault(Kind kind)
 			|| kind == Kind::WireProtection || kind == Kind::ResidualCurrent
 			|| kind == Kind::CableCoreColors || kind == Kind::SeveralNumbers
 			|| kind == Kind::PlcAddressTwice || kind == Kind::TitleFieldsEmpty
-			|| kind == Kind::TitleFieldsDiffer || kind == Kind::EmptyFolios;
+			|| kind == Kind::TitleFieldsDiffer || kind == Kind::EmptyFolios
+			|| kind == Kind::MotorCircuits;
 }
 
 ProjectCheck::Place ProjectCheck::itemPlace(QETProject *project, QGraphicsObject *item,
@@ -422,6 +483,7 @@ ProjectCheck::Result ProjectCheck::run(QETProject *project, Kind kind)
 		case Kind::TitleFieldsEmpty: return TitleBlockCheck::emptyFields(project);
 		case Kind::TitleFieldsDiffer: return TitleBlockCheck::differentFields(project);
 		case Kind::EmptyFolios: return TitleBlockCheck::emptyFolios(project);
+		case Kind::MotorCircuits: return CircuitCheck::motors(project);
 	}
 	return Result();
 }
@@ -926,14 +988,39 @@ ProjectCheck::Result ProjectCheck::wireInTwoCables(QETProject *project)
 	junctions drawn as terminals (BomExport::junctionFilter()) and the
 	symbols set to be excluded from the bill of materials (#785). A terminal
 	strip has no part number of its own, so its terminals are each checked.
+	A contact is left out when its device has a part number and a device
+	type which draws it: it comes with that part. Without a type, or beyond
+	it, it may be a contact block ordered apart (discussion #847). So is another
+	symbol of such a device: the lamp of a lit button.
+
+	One finding for the symbols of one label and one kind in one plant and
+	location, for the terminals of a strip, and for a device with its
+	contacts, which are where it is: each symbol is a place of it. Symbols
+	with no label go by their kind alone. They are accepted symbol by symbol:
+	one added later to an accepted strip is listed. A project may leave out the linked contacts, and take an article
+	number for a part number (CheckSettings).
 */
 ProjectCheck::Result ProjectCheck::noPartNumber(QETProject *project)
 {
 	Result result;
 	result.kind = Kind::NoPartNumber;
+	using CheckSettings::Option;
+	QString skipped;
+	if (CheckSettings::value(project, Option::PartNumberSkipContacts))
+		skipped += QStringLiteral("AND NOT (e.type = 'slave' AND m.uuid IS NOT NULL) ");
+	if (CheckSettings::value(project, Option::PartNumberOrArticle))
+		skipped += QStringLiteral("AND TRIM(COALESCE(ei.designation, '')) = '' ");
 	QSqlQuery query = project->dataBase()->newQuery(QStringLiteral(
-		"SELECT e.uuid, e.diagram_uuid, e.pos, e.definition, ei.label "
+		"SELECT e.uuid, e.diagram_uuid, e.pos, e.definition, ei.label, e.type, "
+		"m.definition, mi.label, m.uuid, ei.device_type, "
+		"TRIM(COALESCE(mi.device_type, '')) <> '' "
+		"AND TRIM(COALESCE(mi.manufacturer_reference, '')) <> '' "
 		"FROM element e JOIN element_info ei ON ei.element_uuid = e.uuid "
+		//The device of a contact, one row even for an odd second link
+		"LEFT JOIN element m ON e.type = 'slave' AND m.uuid = ("
+		"SELECT l.linked_uuid FROM link l JOIN element d ON d.uuid = l.linked_uuid "
+		"WHERE l.element_uuid = e.uuid AND d.type = 'master' ORDER BY l.ord LIMIT 1) "
+		"LEFT JOIN element_info mi ON mi.element_uuid = m.uuid "
 		"WHERE e.type IN ('simple', 'master', 'slave', 'terminal') "
 		"AND TRIM(COALESCE(ei.manufacturer_reference, '')) = '' "
 		"AND COALESCE(LOWER(TRIM(ei.exclude_from_bom)), '') NOT IN ('true', '1', 'yes', 'on') "
@@ -941,26 +1028,113 @@ ProjectCheck::Result ProjectCheck::noPartNumber(QETProject *project)
 		//label, designation, manufacturer or EAN is a dot where wires branch
 		"AND NOT (e.type = 'terminal' AND IFNULL(ei.label, '') = '' "
 		"AND IFNULL(ei.designation, '') = '' AND IFNULL(ei.manufacturer, '') = '' "
-		"AND IFNULL(ei.ean, '') = '') "
-		"ORDER BY (SELECT pos FROM diagram WHERE uuid = e.diagram_uuid), e.pos"));
+		"AND IFNULL(ei.ean, '') = '') %1"
+		"ORDER BY (SELECT pos FROM diagram WHERE uuid = e.diagram_uuid), e.pos").arg(skipped));
 	QHash<QString, QString> names;
 	FolioTexts folios(project);
+	const auto accepted = CheckSettings::acceptedFindings(project);
+		// Where each symbol is, as its full ID has it: its own plant and
+		// location, else its structure box's, else its folio's
+	QHash<QString, QString> place_of;
+	QSqlQuery devices = project->dataBase()->newQuery(QStringLiteral(
+		"SELECT device_uuid, structure_id, label FROM qet_devices"));
+	while (devices.next()) {
+		QString place = devices.value(1).toString();
+		const QString label = devices.value(2).toString();
+		if (!label.isEmpty() && place.endsWith(label)) {
+			place.chop(label.size());
+			if (!label.startsWith(QLatin1Char('-')) && place.endsWith(QLatin1Char('-')))
+				place.chop(1);
+		}
+		place_of.insert(devices.value(0).toString(), place);
+	}
+	QHash<QString, int> finding_of;
+		// The places of one label and kind, and the texts with the place
+	QHash<QString, QSet<QString>> places_of;
+	QVector<std::pair<QString, QString>> placed;
+		//The symbols which come with the part of their device: read when a
+		//symbol of a typed device is met, most projects have none
+	QSet<QUuid> supplied, beyond;
+	bool read = false;
+	const auto comes_with_part = [&](const QUuid &symbol, bool contact_of_part) {
+		if (!read) {
+			read = true;
+			for (const auto &device : DeviceTypeCheck::check(project)) {
+				bool part = false;
+				for (const auto &drawing : device.symbols)
+					part = part || (drawing && drawing->linkType() != Element::Slave
+							&& !drawing->elementInformations()
+								.value(QETInformation::ELMT_MANUFACTURER_REF)
+								.toString().trimmed().isEmpty());
+				if (!device.known()) continue;
+				for (int i = 0 ; i < device.symbols.size() ; ++i) {
+					if (!device.symbols.at(i)) continue;
+					if (device.drawn.value(i) == DeviceTypeCheck::Beyond)
+						beyond << device.symbols.at(i)->uuid();
+					else if (part)
+						supplied << device.symbols.at(i)->uuid();
+				}
+			}
+		}
+			//Of a contactor without a label nothing tells which are beyond
+		return contact_of_part ? !beyond.contains(symbol) : supplied.contains(symbol);
+	};
 	while (query.next()) {
-		const QString definition = query.value(3).toString();
+		const QString own = query.value(4).toString().trimmed();
+		const bool typed = !query.value(9).toString().trimmed().isEmpty()
+				|| query.value(10).toBool();
+			//The terminals of a strip are each checked
+		if (typed && query.value(5).toString() != QLatin1String("terminal")
+				&& comes_with_part(QUuid(query.value(0).toString()), query.value(10).toBool()))
+			continue;
+			// The contacts of a device go under it
+		const bool contact = !query.value(6).toString().isEmpty();
+		const QString definition = query.value(contact ? 6 : 3).toString();
 		auto name = names.constFind(definition);
 		if (name == names.constEnd())
 			name = names.insert(definition,
 								DeviceTypeCheck::symbolLocation(definition, project).name());
-		const QString label = query.value(4).toString().trimmed();
-		Finding finding;
-		finding.text = label.isEmpty()
+		QString label = contact ? query.value(7).toString().trimmed() : own;
+			// The terminals of a strip are one line: "X1:1" and "X1:2"
+		if (query.value(5).toString() == QLatin1String("terminal"))
+			label = label.section(QLatin1Char(':'), 0, 0);
+		const QString place = label.isEmpty()
+			? QString() : place_of.value(query.value(contact ? 8 : 0).toString());
+		Finding one;
+		one.each_place = true;
+		one.text = label.isEmpty()
 			? name.value()
 			//: %1 is the symbol's label, %2 its name, such as "QF1: Circuit breaker"
 			: tr("%1: %2").arg(label, name.value());
-		finding.places << symbolPlace(folios, QUuid(query.value(0).toString()),
-									  QUuid(query.value(1).toString()),
-									  query.value(2).toString(), label);
-		result.findings << finding;
+		one.places << symbolPlace(folios, QUuid(query.value(0).toString()),
+								  QUuid(query.value(1).toString()),
+								  query.value(2).toString(), own);
+		const QString device = label + QChar(0x1F) + definition;
+		QString key = device + QChar(0x1F) + place;
+			// The accepted ones are apart, those of one note together
+		const auto note = accepted.constFind(CheckSettings::findingId(result.kind, one));
+		if (note != accepted.constEnd()) key += QChar(0x1F) + note.value();
+		const auto known = finding_of.constFind(key);
+		if (known == finding_of.constEnd()) {
+			finding_of.insert(key, int(result.findings.size()));
+			result.findings << one;
+			places_of[device].insert(place);
+			placed.append({device, place.isEmpty() ? one.text
+				//: %1 is where a device is, %2 its label, %3 its symbol's name,
+				//: such as "=P1+A1-K1: Contactor"
+				: tr("%1-%2: %3").arg(place, label.startsWith(QLatin1Char('-'))
+									  ? label.mid(1) : label, name.value())});
+		} else
+			result.findings[known.value()].places << one.places;
+	}
+	for (int i = 0 ; i < result.findings.size() ; ++i) {
+		Finding &finding = result.findings[i];
+			// One label in two places: the lines say which is which
+		if (places_of.value(placed.at(i).first).size() > 1) finding.text = placed.at(i).second;
+		if (finding.places.size() > 1)
+			//: %1 is a device or a kind of symbol, such as "X1: Terminal"
+			finding.text = tr("%1 (%n symbols)", nullptr, int(finding.places.size()))
+						   .arg(finding.text);
 	}
 	return result;
 }

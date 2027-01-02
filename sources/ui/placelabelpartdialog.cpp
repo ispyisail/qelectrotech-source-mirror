@@ -25,10 +25,13 @@
 #include "../diagram.h"
 #include "../diagramevent/macrolabels.h"
 #include "../duplicatelabels.h"
+#include "../TerminalStrip/realterminal.h"
+#include "../TerminalStrip/terminalstripautoimport.h"
 #include "../materiallist/findpartdialog.h"
 #include "../qetgraphicsitem/element.h"
 #include "../qetgraphicsitem/structureboxitem.h"
 #include "../qetgraphicsitem/terminal.h"
+#include "../qetgraphicsitem/terminalelement.h"
 #include "../qetinformation.h"
 #include "../qetproject.h"
 #include "../undocommand/changeelementinformationcommand.h"
@@ -38,12 +41,15 @@
 #include "../materiallist/partsearch.h"
 
 #include <QAbstractItemView>
+#include <QCheckBox>
+#include <QFileInfo>
 #include <QCompleter>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -53,18 +59,27 @@
 #include <QUndoCommand>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace
 {
 		/// How many parts the popup of the Part field lists
 	const int SuggestionCount = 15;
 		/// The role of a suggestion holding its part number
 	const int PartNumberRole = Qt::UserRole + 1;
+		/// The role of a suggestion holding its line of the parts lists
+	const int RecordRole = Qt::UserRole + 2;
 
 		/// The strip of the last terminal placed in @p project, and the
 		/// numbers placed in each strip of each place, the last one at the
 		/// end: kept on the project itself, so they go with it
 	const char *LastStrip = "placeLabelPartLastStrip";
 	const char *LastNumbers = "placeLabelPartLastNumbers";
+		/// The symbol of the last device with a type asked about here, kept
+		/// the same way
+	const char *LastDevice = "placeLabelPartLastDevice";
+		/// The auxiliary articles of an element
+	const int AuxiliaryCount = 4;
 
 	QString stripKey(const QString &strip, const QString &place)
 	{
@@ -167,12 +182,22 @@ namespace
 		return names;
 	}
 
+		/// Of several devices with one label, which one is meant: the one at
+		/// the place of @p symbol, else the one placed last
+	int nearness(Element *symbol, Element *element)
+	{
+		if (DuplicateLabels::place(symbol) == DuplicateLabels::place(element)) return 2;
+		return projectOf(symbol)->property(LastDevice).toUuid() == element->uuid() ? 1 : 0;
+	}
+
 		/// The device type of another symbol of the project labelled @p label
 	QString typeOfDevice(Element *symbol, const QString &label, Element **other)
 	{
 		QETProject *project = projectOf(symbol);
 		const QString wanted = withoutSign(label);
 		if (!project || wanted.isEmpty()) return QString();
+		QString found;
+		int nearest = -1;
 		for (Diagram *diagram : project->diagrams()) {
 			for (Element *element : diagram->elements()) {
 				if (element == symbol) continue;
@@ -181,11 +206,14 @@ namespace
 					continue;
 				const QString type = DeviceTypeCheck::typeNameOf(info);
 				if (type.isEmpty()) continue;
+				const int near = nearness(symbol, element);
+				if (near <= nearest) continue;
+				nearest = near;
+				found = type;
 				if (other) *other = element;
-				return type;
 			}
 		}
-		return QString();
+		return found;
 	}
 
 		/// The symbol of the project, another than @p symbol, whose label is
@@ -206,7 +234,7 @@ namespace
 				const DiagramContext info = element->elementInformations();
 				if (withoutSign(info.value(QETInformation::ELMT_LABEL).toString()).compare(wanted, Qt::CaseInsensitive) != 0)
 					continue;
-				const int score = 1 + (element->linkType() & Element::Master ? 1 : 0)
+				const int score = 1 + 4 * nearness(symbol, element) + (element->linkType() & Element::Master ? 1 : 0)
 						+ (DeviceTypeCheck::typeNameOf(info).isEmpty() ? 0 : 2);
 				if (score > best_score) {
 					best = element;
@@ -217,11 +245,45 @@ namespace
 		return best;
 	}
 
-	QString bare(QString text)
+		/// The labels deviceHead() finds a device for, without their sign
+		/// and in lower case
+	QSet<QString> labelsOfDevices(Element *symbol)
 	{
-		text = text.trimmed();
-		if (text.startsWith(QLatin1Char('=')) || text.startsWith(QLatin1Char('+'))) text.remove(0, 1);
-		return text.trimmed();
+		QSet<QString> labels;
+		for (Diagram *diagram : projectOf(symbol)->diagrams()) {
+			for (Element *element : diagram->elements()) {
+				if (element == symbol || (element->linkType() & (Element::AllReport | Element::Terminale))
+					|| DeviceById::holdsKeptId(element)) continue;
+				labels << withoutSign(element->elementInformations()
+						.value(QETInformation::ELMT_LABEL).toString()).toCaseFolded();
+			}
+		}
+		return labels;
+	}
+
+		/// @p prefix with the first number from @p from on which is free where
+		/// @p symbol is; free in the whole project when a label of another
+		/// device is asked about. A sign of @p prefix stays
+	QString freeLabel(Element *symbol, const QString &prefix, qlonglong from = 1, int digits = 1)
+	{
+		Diagram *folio = symbol->diagram();
+		const QString place = MacroLabels::placeOf(folio);
+		const QSet<QString> taken = MacroLabels::taken(folio);
+		const QSet<QString> devices = QetSettings::askLabelInUse()
+				? labelsOfDevices(symbol) : QSet<QString>();
+		for (qlonglong n = from ; ; ++n) {
+			const QString label = prefix + QString::number(n).rightJustified(digits, QLatin1Char('0'));
+			const QString bare_label = withoutSign(label);
+			if (!taken.contains(place + QLatin1Char('-') + bare_label)
+				&& !devices.contains(bare_label.toCaseFolded())) return label;
+		}
+	}
+
+		/// @p label without the number it ends in
+	QString withoutNumber(QString label)
+	{
+		while (!label.isEmpty() && label.back().isDigit()) label.chop(1);
+		return label;
 	}
 
 		/// A label a symbol has by itself (autonumbering): "_" is none
@@ -230,6 +292,47 @@ namespace
 		const QString label = symbol->elementInformations().value(QETInformation::ELMT_LABEL).toString().trimmed();
 		return label == QLatin1String("_") ? QString() : label;
 	}
+		/// The label of the device placed last, when @p symbol draws a part
+		/// it still lacks: the lamp of a lit button. Not for a second symbol
+		/// of a drawing the device has already, which more often begins
+		/// another device
+	QString deviceToComplete(Element *symbol)
+	{
+		QETProject *project = projectOf(symbol);
+		const QUuid last = project ? project->property(LastDevice).toUuid() : QUuid();
+		if (last.isNull()) return QString();
+		Element *other = nullptr;
+		for (Diagram *diagram : project->diagrams())
+			for (Element *element : diagram->elements())
+				if (element != symbol && element->uuid() == last) other = element;
+		const QString label = other ? ownLabel(other) : QString();
+		if (label.isEmpty()) return QString();
+			//Another device of that label, here, is the one it would join
+		Element *joined = deviceHead(symbol, label);
+		if (joined && DuplicateLabels::place(joined) != DuplicateLabels::place(other)) return QString();
+		const QString file = QFileInfo(symbol->location().originalPath()).fileName();
+		const DeviceTypeCheck::Device device = DeviceTypeCheck::checkDevice(other);
+		if (file.isEmpty() || !device.known()) return QString();
+		const auto draws = [&file](const DeviceType::Part &part) {
+			return std::any_of(part.symbols.cbegin(), part.symbols.cend(), [&file](const DeviceType::Symbol &way) {
+				return QFileInfo(way.location).fileName() == file;
+			});
+		};
+		for (int drawn : device.drawn)
+			if (drawn >= 0 && draws(device.type.parts.at(drawn))) return QString();
+		for (int missing : device.missing)
+			if (device.type.parts.at(missing).role != QLatin1String("slave")
+				&& draws(device.type.parts.at(missing))) return label;
+		return QString();
+	}
+
+	QString bare(QString text)
+	{
+		text = text.trimmed();
+		if (text.startsWith(QLatin1Char('=')) || text.startsWith(QLatin1Char('+'))) text.remove(0, 1);
+		return text.trimmed();
+	}
+
 }
 
 /**
@@ -253,7 +356,7 @@ PlaceLabelPartDialog::PlaceLabelPartDialog(Element *symbol, QWidget *parent) :
 
 	QString path = MaterialList::configuredPath();
 	if (path.isEmpty()) path = MaterialList::defaultPath();
-	if (!MaterialList::isEmptyFile(path)) MaterialList::load(path, &m_data);
+	MaterialList::loadAll(path, &m_data);
 	m_used = usedParts(symbol);
 	m_part = new QLineEdit(this);
 	m_part->setObjectName(QStringLiteral("placePart"));
@@ -272,11 +375,49 @@ PlaceLabelPartDialog::PlaceLabelPartDialog(Element *symbol, QWidget *parent) :
 	part_row->addWidget(m_part, 1);
 	part_row->addWidget(choose);
 	form->addRow(tr("Part number"), part_row);
+	m_suitable = FindPartDialog::suitingRows(m_data, m_symbol);
+	m_suits = new QCheckBox(tr("Suits this symbol"), this);
+	m_suits->setObjectName(QStringLiteral("placePartSuits"));
+	m_suits->setEnabled(!m_suitable.isEmpty());
+	m_suits->setChecked(!m_suitable.isEmpty());
+	m_suits->setToolTip(m_suitable.isEmpty()
+		? tr("No device type lists this symbol: every part is offered")
+		: tr("Offers the parts whose device type draws this symbol. Unchecked, every part is offered."));
+	form->addRow(QString(), m_suits);
+	connect(m_suits, &QCheckBox::toggled, this, [this]() {
+		if (m_part->hasFocus()) suggest(m_part->text());
+	});
 
 	m_info = new QLabel(this);
 	m_info->setObjectName(QStringLiteral("placePartInfo"));
 	m_info->setWordWrap(true);
 	layout->addWidget(m_info);
+
+	m_more_list = new QListWidget(this);
+	m_more_list->setObjectName(QStringLiteral("placeMoreParts"));
+	m_more_list->setMaximumHeight(5 * fontMetrics().lineSpacing());
+	layout->addWidget(m_more_list);
+	m_more_add = new QPushButton(tr("Add another part..."), this);
+	m_more_add->setObjectName(QStringLiteral("placePartAdd"));
+	m_more_add->setAutoDefault(false);
+	m_more_add->setToolTip(tr("For a device made of several parts, such as the head, the body "
+							  "and the contact blocks of a button"));
+	m_more_remove = new QPushButton(tr("Remove"), this);
+	m_more_remove->setObjectName(QStringLiteral("placePartRemove"));
+	m_more_remove->setAutoDefault(false);
+	auto *more_row = new QHBoxLayout();
+	more_row->addWidget(m_more_add);
+	more_row->addWidget(m_more_remove);
+	more_row->addStretch();
+	layout->addLayout(more_row);
+	connect(m_more_add, &QPushButton::clicked, this, &PlaceLabelPartDialog::chooseMore);
+	connect(m_more_remove, &QPushButton::clicked, this, [this]() {
+		const int row = m_more_list->currentRow();
+		if (row < 0) return;
+		m_more.removeAt(row);
+		showMore();
+	});
+	showMore();
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
 	layout->addWidget(buttons);
@@ -307,6 +448,16 @@ void PlaceLabelPartDialog::setPart(const QString &part)
 }
 
 /**
+	The part is @p record itself, not the first one with its number
+*/
+void PlaceLabelPartDialog::setRecord(const MaterialRecord &record)
+{
+	m_part->setText(partNumberOf(record));
+	m_record = record;
+	showPart();
+}
+
+/**
 	@return the number of @p record: its reference, the machine's else
 */
 QString PlaceLabelPartDialog::partNumberOf(const MaterialRecord &record)
@@ -334,8 +485,12 @@ void PlaceLabelPartDialog::suggest(const QString &text)
 		m_completer->popup()->hide();
 		return;
 	}
-	const QList<int> found = PartSearch::rank(m_data.records, wanted, SuggestionCount, m_used);
+	const bool suits = m_suits->isChecked();
+	const QList<int> found = PartSearch::rank(m_data.records, wanted,
+											  suits ? -1 : SuggestionCount, m_used);
 	for (int index : found) {
+		if (suits && !m_suitable.contains(index)) continue;
+		if (m_suggestions->rowCount() == SuggestionCount) break;
 		const MaterialRecord &record = m_data.records.at(index);
 		const QString number = PartSearch::partNumber(record);
 		QStringList columns{number};
@@ -347,6 +502,7 @@ void PlaceLabelPartDialog::suggest(const QString &text)
 			columns[0] = QString(QChar(0x2605)) + QLatin1Char(' ') + number;
 		auto *item = new QStandardItem(columns.join(QStringLiteral(" \u2014 ")));
 		item->setData(number, PartNumberRole);
+		item->setData(index, RecordRole);
 		m_suggestions->appendRow(item);
 	}
 	if (m_suggestions->rowCount() == 0) {
@@ -365,14 +521,16 @@ void PlaceLabelPartDialog::suggest(const QString &text)
 }
 
 /**
-	A part of the popup is chosen: its number is the field's text
+	A part of the popup is chosen: its number is the field's text, and the
+	part that very line, not the first one with its number
 */
 void PlaceLabelPartDialog::suggestionChosen(const QModelIndex &index)
 {
 	const QString number = index.data(PartNumberRole).toString();
 	if (number.isEmpty()) return;
 	m_part->setText(number);
-	partEdited(number);
+	m_record = m_data.records.value(index.data(RecordRole).toInt());
+	showPart();
 }
 
 /**
@@ -411,6 +569,7 @@ void PlaceLabelPartDialog::choosePart()
 	}
 	const QString label = m_symbol ? resolvedLabel(m_symbol, m_label->text()) : QString();
 	FindPartDialog dialog(m_data, m_symbol, label, m_used, this);
+	dialog.setSuits(m_suits->isChecked());
 	if (m_record.values.isEmpty()) dialog.setSearchText(m_part->text().trimmed());
 	if (dialog.exec() != QDialog::Accepted) return;
 	m_record = dialog.selectedRecord();
@@ -420,6 +579,40 @@ void PlaceLabelPartDialog::choosePart()
 		//Back in the Part field, Return accepts the dialog: on the
 		//Choose... button it would open the window again
 	m_part->setFocus();
+}
+
+/**
+	"Add another part...": one more part of the same device, from the
+	whole list: a contact block need not suit the symbol
+*/
+void PlaceLabelPartDialog::chooseMore()
+{
+	const QString label = m_symbol ? resolvedLabel(m_symbol, m_label->text()) : QString();
+	FindPartDialog dialog(m_data, m_symbol, label, m_used, this);
+	dialog.setSuits(false);
+	if (dialog.exec() == QDialog::Accepted) addPart(dialog.selectedRecord());
+}
+
+void PlaceLabelPartDialog::addPart(const MaterialRecord &record)
+{
+	if (record.values.isEmpty() || m_more.size() >= AuxiliaryCount) return;
+	m_more << record;
+	showMore();
+}
+
+void PlaceLabelPartDialog::showMore()
+{
+	m_more_list->clear();
+	for (const MaterialRecord &record : std::as_const(m_more)) {
+		QStringList columns{partNumberOf(record)};
+		const QString description = record.value(QStringLiteral("description")).trimmed();
+		if (!description.isEmpty()) columns << description;
+		m_more_list->addItem(columns.join(QStringLiteral(" \u2014 ")));
+	}
+	m_more_list->setCurrentRow(int(m_more.size()) - 1);
+	m_more_list->setVisible(!m_more.isEmpty());
+	m_more_remove->setVisible(!m_more.isEmpty());
+	m_more_add->setEnabled(!m_data.records.isEmpty() && m_more.size() < AuxiliaryCount);
 }
 
 void PlaceLabelPartDialog::showPart()
@@ -441,11 +634,15 @@ void PlaceLabelPartDialog::showPart()
 			lines << tr("Part: %1").arg(pins.names.join(QLatin1Char(' ')));
 	}
 	m_info->setText(lines.join(QLatin1Char('\n')));
+		//As high as its lines: the pins are the last of them
+	const int height_wanted = layout()->totalHeightForWidth(width());
+	if (height_wanted > height()) resize(width(), height_wanted);
 }
 
 /**
-	OK: a terminal number already held in its strip is asked about; Yes
-	keeps it, No puts the next free one in the field and stays here
+	OK: a terminal number already held in its strip is asked about, and,
+	when the settings say so, a label another device has; Yes keeps it, No
+	puts the next free one in the field and stays here
 */
 void PlaceLabelPartDialog::accept()
 {
@@ -462,6 +659,29 @@ void PlaceLabelPartDialog::accept()
 			m_label->setFocus();
 			return;
 		}
+	}
+	else if (QetSettings::askLabelInUse() && labelInUse(m_symbol, text, m_record)) {
+		if (QMessageBox::question(this, windowTitle(),
+				//: %1 is a device's label, such as "K1"
+				tr("%1 is the label of another device. Use it again?").arg(text),
+				QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+			m_label->setText(freeLabel(m_symbol, withoutNumber(text)));
+			m_label->selectAll();
+			m_label->setFocus();
+			return;
+		}
+	}
+		//Without a line of the lists the number typed would be lost
+	if (!part().isEmpty() && m_record.values.isEmpty() && QetSettings::askUnknownPart()) {
+		if (QMessageBox::question(this, windowTitle(),
+				//: %1 is a part number
+				tr("%1 is not in the materials lists. Use this part number anyway?").arg(part()),
+				QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+			m_part->selectAll();
+			m_part->setFocus();
+			return;
+		}
+		m_record.setValue(QStringLiteral("manufacturer_reference"), part());
 	}
 	QDialog::accept();
 }
@@ -523,6 +743,23 @@ bool PlaceLabelPartDialog::terminalExists(Element *symbol, const QString &label)
 }
 
 /**
+	@return true if @p label is another device's: @p symbol, given
+	@p part, does not draw a part which that device still lacks. The lamp
+	of a lit button is the button's device, a second coil K1 is not.
+*/
+bool PlaceLabelPartDialog::labelInUse(Element *symbol, const QString &label,
+									  const MaterialRecord &part)
+{
+	const Element *head = deviceHead(symbol, label);
+	if (!head) return false;
+	const QString type = DeviceTypeCheck::typeNameOf(head->elementInformations());
+		//A part that names no type leaves the symbol the device's
+	const Pins pins = pinsFor(symbol, label,
+			part.value(QStringLiteral("device_type")).trimmed().isEmpty() ? MaterialRecord() : part);
+	return type.isEmpty() || pins.type != type || pins.part < 0;
+}
+
+/**
 	@return what is proposed as @p symbol's label
 */
 QString PlaceLabelPartDialog::proposedLabel(Element *symbol)
@@ -537,11 +774,13 @@ QString PlaceLabelPartDialog::proposedLabel(Element *symbol)
 	}
 	const QString own = ownLabel(symbol);
 	if (!own.isEmpty()) return own;
+	const QString device = deviceToComplete(symbol);
+	if (!device.isEmpty()) return device;
 	QString prefix = withoutSign(symbol->getPrefix());
 	if (prefix.isEmpty() || !symbol->diagram()) return QString();
 	QSet<QString> typed;
-	const QSet<QString> held = MacroLabels::taken(symbol->diagram(), &typed);
-	const QString label = MacroLabels::nextFree(prefix + QLatin1Char('?'), MacroLabels::placeOf(symbol->diagram()), held);
+	MacroLabels::taken(symbol->diagram(), &typed);
+	const QString label = freeLabel(symbol, prefix);
 		//Written with the sign when the prefix has it, or the labels of the project do
 	bool signed_label = symbol->getPrefix().trimmed().startsWith(QLatin1Char('-'));
 	for (const QString &other : std::as_const(typed))
@@ -569,7 +808,9 @@ QString PlaceLabelPartDialog::resolvedLabel(Element *symbol, const QString &text
 	user's library has it; nullptr if nothing changes
 */
 QUndoCommand *PlaceLabelPartDialog::apply(Element *symbol, const QString &label,
-										  const MaterialRecord &part)
+										  const MaterialRecord &part,
+										  const QList<MaterialRecord> &more,
+										  const MaterialRecord &before)
 {
 	if (!symbol) return nullptr;
 	const DiagramContext old_info = symbol->elementInformations();
@@ -593,6 +834,11 @@ QUndoCommand *PlaceLabelPartDialog::apply(Element *symbol, const QString &label,
 		}
 	}
 
+		//What was changed by hand since is not the part's any more
+	const QHash<QString, QString> gone = MaterialList::elementInfoFor(before, 0);
+	for (auto it = gone.cbegin(); it != gone.cend(); ++it)
+		if (new_info.value(it.key()).toString() == it.value()) new_info.remove(it.key());
+
 	QString type;
 	const QHash<QString, QString> values = MaterialList::elementInfoFor(part, 0);
 	QETProject *project = projectOf(symbol);
@@ -602,6 +848,23 @@ QUndoCommand *PlaceLabelPartDialog::apply(Element *symbol, const QString &label,
 		type = named;
 	for (auto it = values.cbegin(); it != values.cend(); ++it)
 		new_info.addValue(it.key(), it.value());
+
+		//The other parts, each in the next auxiliary article that is free
+	int block = 1;
+	for (const MaterialRecord &record : more) {
+		const auto taken = [&new_info](int b) {
+			for (const QString &column : {QStringLiteral("manufacturer_reference"),
+										  QStringLiteral("designation"), QStringLiteral("description")})
+				if (!new_info.value(MaterialList::elementInfoKey(column, b)).toString().trimmed().isEmpty())
+					return true;
+			return false;
+		};
+		while (block <= AuxiliaryCount && taken(block)) ++block;
+		if (block > AuxiliaryCount) break;
+		const QHash<QString, QString> infos = MaterialList::elementInfoFor(record, block);
+		for (auto it = infos.cbegin(); it != infos.cend(); ++it)
+			new_info.addValue(it.key(), it.value());
+	}
 
 		//The type first, with the copy of a type of the library; the
 		//information written after it holds the type's name as well
@@ -676,6 +939,16 @@ PlaceLabelPartDialog::Pins PlaceLabelPartDialog::pinsFor(Element *symbol, const 
 			for (int part_drawn : std::as_const(drawn)) free.removeAll(part_drawn);
 		}
 	}
+		//The parts drawn with this very symbol, when the type has any: an
+		//NO contact never takes the pins of an NC one, nor of the coil
+	const QString file = QFileInfo(symbol->location().originalPath()).fileName();
+	const auto drawn_so = [&file](const DeviceType::Part &p) {
+		return std::any_of(p.symbols.cbegin(), p.symbols.cend(), [&file](const DeviceType::Symbol &way) {
+			return QFileInfo(way.location).fileName() == file;
+		});
+	};
+	if (!file.isEmpty() && std::any_of(type.parts.cbegin(), type.parts.cend(), drawn_so))
+		free.removeIf([&](int i) {return !drawn_so(type.parts.at(i));});
 	const QStringList names = namesOf(symbol);
 	for (int i : std::as_const(free)) {
 		const DeviceType::Part &p = type.parts.at(i);
@@ -692,22 +965,63 @@ PlaceLabelPartDialog::Pins PlaceLabelPartDialog::pinsFor(Element *symbol, const 
 }
 
 /**
+	Make the first point of a terminal with two points internal and the
+	second external, in a project using the sides of its terminals. A
+	terminal with a side of its own, or of its symbol, is left as it is.
+*/
+void PlaceLabelPartDialog::giveSides(Element *symbol)
+{
+	if (!needsSides(symbol)) return;
+	const QList<Terminal *> points = symbol->terminals();
+	const DiagramContext old_info = symbol->elementInformations();
+	DiagramContext new_info = old_info;
+	new_info.addValue(RealTerminal::sidesInfoKey(), RealTerminal::sidesText({
+		{points.first()->stableUuid(), RealTerminal::Side::Internal},
+		{points.last()->stableUuid(), RealTerminal::Side::External}}));
+	symbol->diagram()->undoStack().push(
+				new ChangeElementInformationCommand(symbol, old_info, new_info));
+}
+
+bool PlaceLabelPartDialog::needsSides(Element *symbol)
+{
+	const QETProject *project = projectOf(symbol);
+	if (!project || !project->terminalSides() || !(symbol->linkType() & Element::Terminale)) return false;
+	const QList<Terminal *> points = symbol->terminals();
+	return points.size() == 2 && std::all_of(points.cbegin(), points.cend(), [](const Terminal *point) {
+		return RealTerminal::sideOf(point) == RealTerminal::Side::Automatic;
+	});
+}
+
+/**
 	@brief PlaceLabelPartDialog::applyAndPush
 	The undo step of apply(), and the replacement of @p symbol by the
 	drawing with its part's pin names (DeviceTypeAssign), in one step of
 	the folio's undo stack.
 */
 Element *PlaceLabelPartDialog::applyAndPush(Element *symbol, const QString &label,
-											const MaterialRecord &part, bool *none_free)
+											const MaterialRecord &part, bool *none_free,
+											const QList<MaterialRecord> &more,
+											const MaterialRecord &before)
 {
 	if (none_free) *none_free = false;
 	if (!symbol || !symbol->diagram()) return symbol;
 	Diagram *diagram = symbol->diagram();
 	QETProject *project = diagram->project();
-	QUndoCommand *undo = apply(symbol, label, part);
+	QUndoCommand *undo = apply(symbol, label, part, more, before);
 	const QString typed = label.trimmed();
 	const Pins pins = pinsFor(symbol, typed.isEmpty() ? ownLabel(symbol) : typed, part);
-	if (!undo && pins.type.isEmpty()) return symbol;
+		//A part placed as such has its type already
+	const auto remember = [project](Element *device) {
+		if (!DeviceTypeCheck::typeNameOf(device->elementInformations()).isEmpty())
+			project->setProperty(LastDevice, device->uuid());
+	};
+	const bool sides = QetSettings::terminalsPlacedWithSides() && needsSides(symbol);
+	const bool strip = QetSettings::terminalsJoinStripOfLabel()
+			&& TerminalStripAutoImport::namesStrip(qobject_cast<TerminalElement *>(symbol), typed);
+	if (!undo && pins.type.isEmpty() && !sides && !strip) {
+		remember(symbol);
+		return symbol;
+	}
 	const QString text = QObject::tr("Set the label and the part");
 	diagram->undoStack().beginMacro(text);
 	if (undo) diagram->undoStack().push(undo);
@@ -723,8 +1037,73 @@ Element *PlaceLabelPartDialog::applyAndPush(Element *symbol, const QString &labe
 			break;
 		}
 	}
+	if (sides) giveSides(result);
+		//In the same step: one undo takes the strip away too
+	if (strip)
+		TerminalStripAutoImport::addToStripOfLabel(qobject_cast<TerminalElement *>(result));
 	diagram->undoStack().endMacro();
+	remember(result);
 	return result;
+}
+
+/**
+	@return the label of @p symbol, placed in a row after one labelled
+	@p label: the next free number after it, in its strip for a terminal
+*/
+QString PlaceLabelPartDialog::labelAfter(Element *symbol, const QString &label)
+{
+	if (label.isEmpty()) return QString();
+	if (symbol->linkType() & Element::Terminale) {
+		const int colon = label.lastIndexOf(QLatin1Char(':'));
+		if (colon <= 0) return QString();
+		const QString strip = label.left(colon).trimmed();
+		return strip + QLatin1Char(':') + nextFreeTerminal(symbol, strip);
+	}
+	const QString prefix = withoutNumber(label);
+	const QString number = label.mid(prefix.size());
+	return freeLabel(symbol, prefix, number.toLongLong() + 1, qMax(1, int(number.size())));
+}
+
+/**
+	Ask the label and the part of the first of @p symbols, placed together
+	in a row: the others are given the same part, and each the next free
+	label. One undo step for all. Cancel leaves them as they were placed.
+*/
+void PlaceLabelPartDialog::askForRow(const QList<QPointer<Element>> &symbols, QWidget *parent,
+									 const MaterialRecord &given)
+{
+	Element *first = symbols.value(0);
+	if (!first || !first->diagram()) return;
+	if (symbols.size() == 1) {
+		askFor(first, parent, given);
+		return;
+	}
+	QPointer<Diagram> diagram = first->diagram();
+	PlaceLabelPartDialog dialog(first, parent);
+	if (!given.values.isEmpty()) dialog.setRecord(given);
+	if (dialog.exec() != QDialog::Accepted || !diagram) return;
+		//A part the symbols have already is not given twice
+	const bool same = !given.values.isEmpty() && dialog.record() == given;
+	const MaterialRecord part = same ? MaterialRecord() : dialog.record();
+	const QString typed = dialog.label().trimmed();
+		//One left as a numbering gave it: the others keep theirs too
+	const bool numbered = !typed.isEmpty() && typed == ownLabel(first);
+	diagram->undoStack().beginMacro(QObject::tr("Set the label and the part"));
+	QList<QPointer<Element>> placed;
+	for (const QPointer<Element> &symbol : symbols) {
+		if (!symbol || symbol->diagram() != diagram) continue;
+		QString label = typed;
+		if (symbol != symbols.first()) {
+			label = numbered ? ownLabel(symbol) : QString();
+			if (label.isEmpty()) label = labelAfter(symbol, typed);
+		}
+		placed << applyAndPush(symbol, label, part, nullptr, dialog.moreParts(),
+							   same ? MaterialRecord() : given);
+	}
+	diagram->undoStack().endMacro();
+		//The device type is asked once as well
+	if (Element *head = placed.value(0); head && asksDeviceType(head))
+		DeviceTypeChooser::askFor(head, parent, placed.mid(1));
 }
 
 /**
@@ -745,14 +1124,20 @@ bool PlaceLabelPartDialog::asksDeviceType(Element *symbol)
 	device type question, unless the part brought the type, and the parts
 	of that type. Cancel leaves the symbol as it was placed.
 */
-void PlaceLabelPartDialog::askFor(Element *symbol, QWidget *parent)
+void PlaceLabelPartDialog::askFor(Element *symbol, QWidget *parent, const MaterialRecord &given)
 {
 	if (!symbol || !symbol->diagram()) return;
 	QPointer<Element> placed = symbol;
 	PlaceLabelPartDialog dialog(symbol, parent);
+	if (!given.values.isEmpty()) dialog.setRecord(given);
 	if (dialog.exec() == QDialog::Accepted && placed && placed->diagram()) {
+			//A part the symbol has already is not given twice
+		const bool same = !given.values.isEmpty() && dialog.record() == given;
 			//The symbol may be replaced by one with its part's pin names
-		placed = applyAndPush(placed, dialog.label(), dialog.record());
+		placed = applyAndPush(placed, dialog.label(),
+							  same ? MaterialRecord() : dialog.record(),
+							  nullptr, dialog.moreParts(),
+							  same ? MaterialRecord() : given);
 	}
 	if (!placed) return;
 	if (asksDeviceType(placed)) DeviceTypeChooser::askFor(placed, parent);

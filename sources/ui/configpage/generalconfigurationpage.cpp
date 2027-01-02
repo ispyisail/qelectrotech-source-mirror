@@ -74,10 +74,12 @@
 #include <QFileInfo>
 #include <QFontDialog>
 #include <QFormLayout>
+#include <QHeaderView>
 #include <QMessageBox>
 #include <QSettings>
 #include <QTemporaryFile>
 #include <QToolButton>
+#include <QTreeWidget>
 
 #include <utility>
 
@@ -254,7 +256,19 @@ GeneralConfigurationPage::GeneralConfigurationPage(QWidget *parent) :
 	ui->m_folios_by_group_cb->setChecked(QetSettings::foliosListedByGroup());
 	ui->m_macro_ask_labels_cb->setChecked(QetSettings::askLabelsPlacingMacro());
 	ui->m_symbol_ask_label_part_cb->setChecked(QetSettings::askLabelAndPartPlacingSymbol());
+	ui->m_ask_label_part_row_cb->setChecked(QetSettings::askLabelAndPartForRow());
+	ui->m_ask_label_part_row_cb->setEnabled(ui->m_symbol_ask_label_part_cb->isChecked());
+	connect(ui->m_symbol_ask_label_part_cb, &QCheckBox::toggled,
+			ui->m_ask_label_part_row_cb, &QWidget::setEnabled);
+	ui->m_ask_label_in_use_cb->setChecked(QetSettings::askLabelInUse());
+	ui->m_ask_unknown_part_cb->setChecked(QetSettings::askUnknownPart());
+	ui->m_terminals_placed_with_sides_cb->setChecked(QetSettings::terminalsPlacedWithSides());
+	ui->m_terminals_join_strip_cb->setChecked(QetSettings::terminalsJoinStripOfLabel());
 	ui->m_check_while_drawing_cb->setChecked(QetSettings::checkWhileDrawing());
+	ui->m_list_unfinished_cb->setChecked(QetSettings::listUnfinishedWhileDrawing());
+	ui->m_list_unfinished_cb->setEnabled(ui->m_check_while_drawing_cb->isChecked());
+	connect(ui->m_check_while_drawing_cb, &QCheckBox::toggled,
+			ui->m_list_unfinished_cb, &QWidget::setEnabled);
 	{
 		using Numbers = QetSettings::SplitWireNumbers;
 		QComboBox *cb = ui->m_split_wire_numbers_cb;
@@ -510,6 +524,23 @@ GeneralConfigurationPage::GeneralConfigurationPage(QWidget *parent) :
 				.arg(MaterialList::defaultPath()));
 	}
 
+	ui->m_other_lists_tw->header()->setSectionResizeMode(
+				0, QHeaderView::ResizeToContents);
+	const QList<MaterialList::OtherList> other_lists = MaterialList::otherLists();
+	for (const MaterialList::OtherList &list : other_lists) {
+		addOtherList(list);
+	}
+	connect(ui->m_other_lists_tw, &QTreeWidget::itemSelectionChanged, this, [this]() {
+		ui->m_other_list_remove_pb->setEnabled(
+					!ui->m_other_lists_tw->selectedItems().isEmpty());
+	});
+		//Only the name is typed
+	ui->m_other_lists_tw->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	connect(ui->m_other_lists_tw, &QTreeWidget::itemDoubleClicked, this,
+			[this](QTreeWidgetItem *item) {
+		ui->m_other_lists_tw->editItem(item, 0);
+	});
+
 		//CABLE TYPE FILE
 	path = CableTypeList::configuredPath();
 	ui->m_cable_type_list_path_le->setText(path);
@@ -716,7 +747,13 @@ void GeneralConfigurationPage::applyConf()
 	QetSettings::setFoliosListedByGroup(ui->m_folios_by_group_cb->isChecked());
 	QetSettings::setAskLabelsPlacingMacro(ui->m_macro_ask_labels_cb->isChecked());
 	QetSettings::setAskLabelAndPartPlacingSymbol(ui->m_symbol_ask_label_part_cb->isChecked());
+	QetSettings::setAskLabelAndPartForRow(ui->m_ask_label_part_row_cb->isChecked());
+	QetSettings::setAskLabelInUse(ui->m_ask_label_in_use_cb->isChecked());
+	QetSettings::setAskUnknownPart(ui->m_ask_unknown_part_cb->isChecked());
+	QetSettings::setTerminalsPlacedWithSides(ui->m_terminals_placed_with_sides_cb->isChecked());
+	QetSettings::setTerminalsJoinStripOfLabel(ui->m_terminals_join_strip_cb->isChecked());
 	QetSettings::setCheckWhileDrawing(ui->m_check_while_drawing_cb->isChecked());
+	QetSettings::setListUnfinishedWhileDrawing(ui->m_list_unfinished_cb->isChecked());
 	QetSettings::setSplitWireNumbers(QetSettings::SplitWireNumbers(
 		ui->m_split_wire_numbers_cb->currentData().toInt()));
 	QetSettings::setCellFromDrawnHeaders(ui->m_cell_from_drawn_headers_cb->isChecked());
@@ -935,6 +972,14 @@ void GeneralConfigurationPage::applyConf()
 		//kept as chosen even when it doesn't exist yet : the user may well
 		//point QElectroTech at a file he intends to write later.
 	MaterialList::setConfiguredPath(ui->m_material_list_path_le->text().trimmed());
+	QList<MaterialList::OtherList> other_lists;
+	for (int i = 0; i < ui->m_other_lists_tw->topLevelItemCount(); ++i)
+	{
+		const QTreeWidgetItem *item = ui->m_other_lists_tw->topLevelItem(i);
+		other_lists.append({item->text(1), item->text(0).trimmed(),
+							item->checkState(0) == Qt::Checked});
+	}
+	MaterialList::setOtherLists(other_lists);
 
 		//CABLE TYPE FILE
 		//Same rule as the material file : it is a plain file, kept as
@@ -1526,6 +1571,56 @@ void GeneralConfigurationPage::on_m_material_list_manage_pb_clicked()
 	MaterialSelectionDialog dialog(path, this);
 	dialog.setManageMode(true);
 	dialog.exec();
+}
+
+/**
+	@brief GeneralConfigurationPage::addOtherList
+	Show one of the lists searched besides the materials list.
+*/
+void GeneralConfigurationPage::addOtherList(const MaterialList::OtherList &list)
+{
+	auto *item = new QTreeWidgetItem(ui->m_other_lists_tw);
+	item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsUserCheckable);
+	item->setText(0, list.name);
+	item->setCheckState(0, list.used ? Qt::Checked : Qt::Unchecked);
+	item->setText(1, list.path);
+	item->setToolTip(1, list.path);
+}
+
+/**
+	@brief GeneralConfigurationPage::on_m_other_list_add_pb_clicked
+	Let the user pick lists to search besides his own one. A file already
+	there is not added twice.
+*/
+void GeneralConfigurationPage::on_m_other_list_add_pb_clicked()
+{
+	const QStringList paths = QFileDialog::getOpenFileNames(
+		this,
+		tr("Add other materials lists"),
+		QETApp::lastFileDir(QETApp::documentDir()),
+		tr("CSV files (*.csv)"));
+
+	QString own = ui->m_material_list_path_le->text().trimmed();
+	if (own.isEmpty()) {
+		own = MaterialList::defaultPath();
+	}
+	for (const QString &path : paths)
+	{
+		QETApp::rememberFileDir(path);
+		if (QFileInfo(path) == QFileInfo(own)
+				|| !ui->m_other_lists_tw->findItems(path, Qt::MatchExactly, 1).isEmpty()) {
+			continue;
+		}
+		addOtherList({path, QFileInfo(path).completeBaseName(), true});
+	}
+}
+
+/**
+	@brief GeneralConfigurationPage::on_m_other_list_remove_pb_clicked
+*/
+void GeneralConfigurationPage::on_m_other_list_remove_pb_clicked()
+{
+	qDeleteAll(ui->m_other_lists_tw->selectedItems());
 }
 
 /**

@@ -548,6 +548,19 @@ namespace autonum
 	
 	
 	/**
+		@brief AssignVariables::genericXrefLabel
+		@return the formula which writes a cross-reference the way
+		genericXref() does: with the number of the folio or with its
+		place in the project, as the settings say
+	*/
+	QString AssignVariables::genericXrefLabel()
+	{
+		return QSettings().value(QLatin1String("genericpanel/folio"), true).toBool()
+				? QStringLiteral("%F-%l%c")
+				: QStringLiteral("%f-%l%c");
+	}
+
+	/**
 		@brief AssignVariables::withPlainFolio
 		@param formula a formula
 		@return @p formula with %sf and %sF written as %f and %F: what
@@ -1498,13 +1511,27 @@ namespace autonum
 			//Directory names from the element up to (not including) the
 			//collection root, outermost last -- path[dirLevel] is the
 			//top-level category, path[1] the element's immediate parent
-			//directory, path[0] the element's own file name (never matched
-			//against a category: the search stops descending once it has
-			//matched path[1], the deepest real directory). An unbounded
+			//directory, path[0] the element's own file name (matched too:
+			//a symbol may have a category, so a prefix, of its own). An unbounded
 			//QStringList rather than a fixed-size array, because a custom
 			//collection can nest deeper than the shipped one -- see
 			//bugtracker #671 item 3.
 		QStringList path;
+			//A copy with the pins of a device type takes the prefix of the
+			//symbol it is of: its own folder is described nowhere
+		const QString origin = location.originalPath();
+		if (origin != location.collectionPath()) {
+			QStringList folders = origin.section(QStringLiteral("://"), 1)
+					.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+			if (folders.size() > 1 && folders.first() == QLatin1String("import"))
+				folders.removeFirst();
+			if (!folders.isEmpty()) {
+				const QString root = folders.size() > 1
+						? folders.takeFirst() : QStringLiteral("import");
+				for (const QString &folder : std::as_const(folders)) path.prepend(folder);
+				return elementPrefixForTree(path, root);
+			}
+		}
 		ElementsLocation current_location = location;
 		while ((current_location.parent() != current_location)
 			   && (current_location.parent().fileName() != "import"))
