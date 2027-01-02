@@ -112,8 +112,8 @@ constexpr int kModernTtlMs = 3600000; // the tools never change while it runs
 
 constexpr int kStartTimeoutMs = 30000;
 
-/// True if @p path, below some folder, has a step up in it. Windows takes
-/// ".. " for ".." too.
+/// True if @p path, below some folder, has a step up in it, or a name like
+/// ".. ": Windows drops dots and spaces at the end of some names.
 bool climbs(const QString &path)
 {
 	static const QRegularExpression upward(

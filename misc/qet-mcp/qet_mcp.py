@@ -5708,7 +5708,8 @@ def tool_project_new(binary: str, output: str, title: str = "Untitled",
               "qet.log(%s + JSON.stringify({kind: 'new', folios: made, saved: saved}));"
               % json.dumps(_MARKER)]
 
-    out.parent.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("QET_ENABLE_SCRIPTING") == "1":
+        out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="qet-mcp-new-") as tmp:
         skeleton = Path(tmp) / "skeleton.qet"
         # <symbol_texts>: a project made in QElectroTech starts with the texts
@@ -7097,7 +7098,9 @@ TOOLS = [
             "type": "object",
             "properties": {"path": {"type": "string", "description":
                                     "path to a .elmt file, or its name in a collection, "
-                                    "e.g. common://... as qet_element_search gives it"},
+                                    "e.g. common://... as qet_element_search gives it; "
+                                    "custom:// and company:// only if that collection is in "
+                                    "a folder this server may read"},
                            "elements_dir": {"type": "string", "description":
                                             "what common:// stands for: the directory you "
                                             "searched, if it is not in the installed collection"}},
@@ -8363,10 +8366,17 @@ def _other_share(raw: str, allowed: list) -> bool:
         return False
     def share(path) -> list:
         name = str(path).replace("\\", "/").lower()
+        name = re.sub(r"^//\?/unc/", "//", name)
         return re.sub(r"^//\?/(?=[a-z]:)", "", name).split("/")[:4]
     given = share(raw)
-    return (given[:2] == ["", ""] and len(given) > 2
-            and given not in [share(folder) for folder in allowed])
+    if given[:2] != ["", ""] or len(given) < 3:
+        return False
+    # A share can have two names: resolved, a folder may be on another server
+    # than the one it was set up with, which is as good
+    typed = [os.getcwd(), os.environ.get("QET_BINARY", "").strip()]
+    for name in ("QET_MCP_WORKSPACE", "QET_MCP_ELEMENTS", "QET_MCP_BINARIES"):
+        typed += os.environ.get(name, "").split(os.pathsep)
+    return given not in [share(folder) for folder in [*allowed, *typed]]
 
 
 def _within_workspace(path: Path, roots: list) -> bool:
@@ -8506,8 +8516,8 @@ _COLLECTION_READS = {("qet_element_search", "directory")}
 
 
 def _climbs(path: str) -> bool:
-    """True if `path` has a step up in it. Windows takes
-    ".. " for ".." too."""
+    """True if `path` has a step up in it, or a name like ".. ": Windows
+    drops dots and spaces at the end of some names."""
     return any(part not in ("", ".") and not part.strip(" .")
                for part in re.split(r"[/\\]", path))
 
@@ -8565,7 +8575,8 @@ def _check_path(raw, arg: str, mode: str, roots: list) -> Path:
         raise ValueError(f"{arg!r} must be a non-empty path")
     if _WINDOWS and roots and any(part not in (".", "..") and part.endswith((".", " "))
                                   for part in re.split(r"[/\\]", raw)):
-        # Windows drops those at the end of a name: ".. " may be ".."
+        # Windows drops those at the end of some names: the file would not
+        # be the one that was checked
         raise ValueError(f"{arg!r} cannot be followed, as a name in it ends in "
                          f"a dot or a space: {raw}")
     resolved = Path(raw)
