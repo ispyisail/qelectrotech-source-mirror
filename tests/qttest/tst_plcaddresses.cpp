@@ -290,7 +290,9 @@ private slots:
 		QTest::newRow("B0") << "B0" << 16 << 0 << 17 << "B10";
 		QTest::newRow("B0F") << "B0F" << 16 << 0 << 2 << "B10";
 		QTest::newRow("point F") << "I0.E" << 16 << 16 << 3 << "I1.0";
+		QTest::newRow("XA0") << "XA0" << 16 << 0 << 17 << "XB0";
 			//Words are counted 9, 10 with points 0 to F
+		QTest::newRow("MD9.F") << "MD9.F" << 16 << 16 << 2 << "MD10.0";
 		QTest::newRow("D9.F") << "D9.F" << 16 << 16 << 2 << "D10.0";
 		QTest::newRow("9.F") << "9.F" << 16 << 16 << 2 << "10.0";
 		QTest::newRow("W1F.F") << "W1F.F" << 16 << 16 << 2 << "W20.0";

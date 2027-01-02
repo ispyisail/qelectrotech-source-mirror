@@ -57,12 +57,12 @@ namespace
 				.rightJustified(width, QLatin1Char('0'));
 	}
 
-		/// How many of the signs of @p number, which follows @p before, are
-		/// letters of the name: the B of B0 and the DB of DB1 are no
-		/// hexadecimal digits, the F of I0.F and the one of 1F are
+		/// How many of the signs of @p number are letters of the name, when
+		/// no name stands before it in @p before: the B of B0 and the DB of
+		/// DB1 are no hexadecimal digits, the A of XA0 and the F of I0.F are
 	int lettersBefore(const QString &before, const QString &number)
 	{
-		if (!before.isEmpty() && !before.back().isLetter()) return 0;
+		if (!before.isEmpty()) return 0;
 		int letters = 0;
 		while (letters < number.size() && number.at(letters).isLetter())
 			++letters;
@@ -152,7 +152,9 @@ QStringList PlcAddresses::series(const QString &first, int count,
 		head = found.captured(1);
 		word_text = found.captured(2);
 		sign = found.captured(3);
-		const int of_name = lettersBefore(head, word_text);
+			//A word is rather MD9 than M and D9
+		const int of_name = lettersBefore(
+				!head.isEmpty() && head.back().isLetter() ? QString() : head, word_text);
 		head += word_text.left(of_name);
 		word_text.remove(0, of_name);
 			//Points 0 to F in words counted 9, 10 is the usual way; a word
