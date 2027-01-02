@@ -721,6 +721,33 @@ class tst_cablecoreroles : public QObject
 		QCOMPARE(autonum::numerotationContextToFormula(rule),
 				 QStringLiteral("-%idW%sequf_1"));
 	}
+
+		/// The common of an earthed control circuit reaches PE as well, and
+		/// the pins of its coils say that it is no earth wire
+	void earthedControlCircuitIsNoEarth()
+	{
+		QVERIFY(CableCoreRoles::isProtectiveByPins({"2", "PE"}, {"2", "PE", "A2"}, false, true));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"2", "A2"}, {"2", "A2", "PE"}, true, true));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"2", "3"}, {"2", "3", "A2", "PE"}, false, true));
+		QVERIFY(!CableCoreRoles::isProtectiveByPins({"PE", "A2"}, {"PE", "A2"}, true, true));
+
+		QetSettings::setCableCoresByRole(true);
+		QetSettings::setCableRoleFromPins(true);
+		QETProject project;
+		Diagram *folio = project.addNewDiagram();
+		const QList<CableCrossing> crossings = fourWires(folio,
+			{QStringLiteral("10"), QStringLiteral("11"), QStringLiteral("12"), QStringLiteral("13")});
+		QCOMPARE(crossings.size(), 4);
+		Terminal *from = crossings.at(2).conductor->terminal2;
+		Element *earth = symbol(folio, QStringLiteral("-XE"), QPointF(180, 500), QStringLiteral("PE"));
+		Element *coil = symbol(folio, QStringLiteral("-K1"), QPointF(260, 500), QStringLiteral("A2"));
+		QVERIFY(earth && coil);
+		folio->addItem(new Conductor(from, earth->terminals().value(0)));
+		folio->addItem(new Conductor(from, coil->terminals().value(0)));
+		Cable *cable = drawFiveG(folio, crossings);
+		QVERIFY(cable);
+		QCOMPARE(coloursGiven(cable, crossings).count(QStringLiteral("GNYE")), 0);
+	}
 };
 
 int main(int argc, char **argv)

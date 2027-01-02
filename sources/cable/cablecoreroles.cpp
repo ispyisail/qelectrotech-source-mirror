@@ -47,6 +47,20 @@ namespace {
 					 .section(QLatin1Char(':'), -1);
 		return names;
 	}
+
+		/// Whether the wire ends here on a pin of a device which is no PE
+		/// pin: the coil of a contactor is no earth, the number of a
+		/// terminal says nothing
+	bool isOtherPin(const Terminal *terminal)
+	{
+		if (!terminal) return false;
+		const Element *element = terminal->parentElement();
+		if (element && (element->linkType() & (Element::Terminale | Element::AllReport)))
+			return false;
+		return !terminal->baseName().trimmed().isEmpty()
+				&& CableCoreRoles::roleOfName(terminal->baseName())
+					!= CableCoreRoles::Role::Protective;
+	}
 }
 
 CableCoreRoles::Role CableCoreRoles::roleOfName(const QString &text)
@@ -80,16 +94,23 @@ ConductorProperties CableCoreRoles::properties(Conductor *conductor)
 		const QStringList own = namesOf(conductor->terminal1)
 								+ namesOf(conductor->terminal2);
 		QStringList all = own;
-		for (const Conductor *wire : conductor->relatedPotentialConductors())
+		const bool own_device = isOtherPin(conductor->terminal1)
+								|| isOtherPin(conductor->terminal2);
+		bool all_device = own_device;
+		for (const Conductor *wire : conductor->relatedPotentialConductors()) {
 			all << namesOf(wire->terminal1) << namesOf(wire->terminal2);
-		if (isProtectiveByPins(own, all))
+			all_device = all_device || isOtherPin(wire->terminal1)
+						 || isOtherPin(wire->terminal2);
+		}
+		if (isProtectiveByPins(own, all, own_device, all_device))
 			found.m_potential_type = QStringLiteral("PE");
 	}
 	return found;
 }
 
 bool CableCoreRoles::isProtectiveByPins(const QStringList &own,
-										const QStringList &all)
+										const QStringList &all,
+										bool own_device, bool all_device)
 {
 	const auto protective = [](const QStringList &names) {
 		bool found = false;
@@ -100,7 +121,7 @@ bool CableCoreRoles::isProtectiveByPins(const QStringList &own,
 		}
 		return found;
 	};
-	return protective(own) || protective(all);
+	return (!own_device && protective(own)) || (!all_device && protective(all));
 }
 
 QString CableCoreRoles::code(const QString &colour)

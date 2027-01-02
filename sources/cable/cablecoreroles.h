@@ -65,8 +65,11 @@ namespace CableCoreRoles
 		/// Whether the pins, terminals and arrows named @p own (at the
 		/// wire's two ends) and @p all (of its whole potential) make it a
 		/// protective wire. Where neutral and earth are joined, a neutral
-		/// wire reaches PE pins too: then its own ends alone tell.
-	bool isProtectiveByPins(const QStringList &own, const QStringList &all);
+		/// wire reaches PE pins too: then its own ends alone tell. So they
+		/// do for an earthed control circuit: @p own_device and @p all_device
+		/// tell that a pin of a device there has another name, such as A2.
+	bool isProtectiveByPins(const QStringList &own, const QStringList &all,
+							bool own_device = false, bool all_device = false);
 
 		/// The IEC 60757 code of a core or wire colour ("gnge" gives
 		/// GNYE), empty when it is none
