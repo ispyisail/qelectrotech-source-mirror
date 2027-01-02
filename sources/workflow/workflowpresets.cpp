@@ -179,26 +179,16 @@ namespace {
 			false, false, true, true},
 		{"project/bridges-join-potential",
 			false, false, true, true},
-			//The pin numbers are on the paper as on the screen
-		{"print/defaultdrawterminalnames",
-			false, false, false, true},
-		{"export/defaultdrawterminalnames",
-			false, false, false, true},
 	};
 
 	const QString split_key =
 			QStringLiteral("diagrameditor/split_wire_numbers");
 
-	/// Where the contact table of a coil stands in a new project
+	/// Where the contact table of a coil stands in a new project: in
+	/// Parts-driven in one row at the foot of the sheet, clear of the coil's
+	/// wire
 	const QString contact_table_key =
 			QStringLiteral("diagrameditor/defaultxrefcoilsnapto");
-
-	/// In one row at the foot of the sheet, clear of the coil's wire
-	QString contactTable(Kind kind)
-	{
-		return kind == Kind::PartsDriven ? QStringLiteral("bottom")
-										 : QStringLiteral("label");
-	}
 
 	const QString drag_key =
 			QStringLiteral("diagrameditor/drag_places_auto_conductor");
@@ -231,6 +221,44 @@ namespace {
 		const int was = before.last().toInt();
 		if (split == Split::FirstKeeps && was >= 0 && was <= int(Split::BothNew))
 			QetSettings::setSplitWireNumbers(Split(was));
+	}
+
+	/// The contact table of a coil and the pin names on the paper: what they
+	/// were before Parts-driven, the ones never set left out
+	const QString paper_before_key =
+			QStringLiteral("diagrameditor/paper_before_parts_driven");
+	const QPair<QString, QVariant> paper[] = {
+		{contact_table_key, QStringLiteral("bottom")},
+		{QStringLiteral("print/defaultdrawterminalnames"), true},
+		{QStringLiteral("export/defaultdrawterminalnames"), true},
+	};
+
+	/// Parts-driven draws for the paper; the others put back what was there
+	/// before, unless it was changed by hand since.
+	void setPaper(Kind kind, QSettings &live)
+	{
+		if (kind == Kind::PartsDriven) {
+			if (!live.contains(paper_before_key)) {
+				QStringList before;
+				for (const auto &row : paper)
+					if (live.contains(row.first))
+						before << row.first + QLatin1Char('=') + live.value(row.first).toString();
+				live.setValue(paper_before_key, before.join(QLatin1Char(' ')));
+			}
+			for (const auto &row : paper) live.setValue(row.first, row.second);
+			return;
+		}
+		if (!live.contains(paper_before_key)) return;
+		const QStringList before = live.value(paper_before_key).toString()
+				.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+		live.remove(paper_before_key);
+		for (const auto &row : paper) {
+			if (live.value(row.first).toString() != row.second.toString()) continue;
+			live.remove(row.first);
+			for (const QString &was : before)
+				if (was.section(QLatin1Char('='), 0, 0) == row.first)
+					live.setValue(row.first, was.section(QLatin1Char('='), 1));
+		}
 	}
 
 	/// The options of new projects. Only Structured asks for a drawing
@@ -396,7 +424,8 @@ QStringList WorkflowPresets::keys()
 {
 	QStringList keys;
 	for (const Row &row : rows) keys << QLatin1String(row.key);
-	keys << split_key << drag_key << before_key << contact_table_key;
+	keys << split_key << drag_key << before_key << paper_before_key;
+	for (const auto &row : paper) keys << row.first;
 	return keys;
 }
 
@@ -416,9 +445,7 @@ bool WorkflowPresets::use(Kind kind)
 			live.setValue(key, row.value(kind));
 	}
 	setWires(kind, live);
-	if (live.value(contact_table_key, contactTable(Kind::Structured)).toString()
-			!= contactTable(kind))
-		live.setValue(contact_table_key, contactTable(kind));
+	setPaper(kind, live);
 	const Standard before =
 			NewProjectDefaults::fromSettings(live).drawing_standard;
 	const NewProjectDefaults then = projectOptions(kind, before);

@@ -558,6 +558,39 @@ private slots:
 		QVERIFY(!ExportProperties::defaultPrintProperties().draw_terminal_names);
 	}
 
+		/// What the user had set there comes back with another workflow, and
+		/// one changed in Parts-driven stays as it was changed
+	void partsDrivenGivesThePaperBack()
+	{
+		const QString table = QStringLiteral("diagrameditor/defaultxrefcoilsnapto");
+		const QString print = QStringLiteral("print/defaultdrawterminalnames");
+		const QString in_export = QStringLiteral("export/defaultdrawterminalnames");
+		{
+			QSettings settings;
+			settings.setValue(table, QStringLiteral("bottom"));
+			settings.setValue(print, true);
+			settings.remove(in_export);
+		}
+			//Neither of the others touches them
+		WorkflowPresets::use(Kind::Structured);
+		QCOMPARE(QSettings().value(table).toString(), QStringLiteral("bottom"));
+		QCOMPARE(QSettings().value(print).toBool(), true);
+		WorkflowPresets::use(Kind::PartsDriven);
+		WorkflowPresets::use(Kind::PartsDriven);
+		QCOMPARE(QSettings().value(in_export).toBool(), true);
+		WorkflowPresets::use(Kind::FreeDrawing);
+		QCOMPARE(QSettings().value(table).toString(), QStringLiteral("bottom"));
+		QCOMPARE(QSettings().value(print).toBool(), true);
+		QVERIFY(!QSettings().contains(in_export));
+
+		QSettings().setValue(print, false);
+		WorkflowPresets::use(Kind::PartsDriven);
+		QSettings().setValue(table, QStringLiteral("label"));
+		WorkflowPresets::use(Kind::Structured);
+		QCOMPARE(QSettings().value(table).toString(), QStringLiteral("label"));
+		QCOMPARE(QSettings().value(print).toBool(), false);
+	}
+
 	void theWindow()
 	{
 		const auto before = all();
