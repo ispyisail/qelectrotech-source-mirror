@@ -518,6 +518,16 @@ private slots:
 		m_cable->setType(QString());
 		QVERIFY(!drawnAgain([this] { m_cable->setType(cable_type); }));
 
+			//The list of the cables under the plan tells the type too
+		{
+			const auto reset = qScopeGuard([] {
+				QetSettings::setStripCableDetailsShown(false);
+			});
+			QetSettings::setStripCableDetailsShown(true);
+			QVERIFY(drawnAgain(retype));
+			QVERIFY(drawnAgain([this] { m_cable->setType(cable_type); }));
+		}
+
 		showTypes(true);
 		const QRectF before = plan->boundingRect();
 		QVERIFY(drawnAgain(retype));
