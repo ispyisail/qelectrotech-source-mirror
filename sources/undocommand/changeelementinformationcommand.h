@@ -61,6 +61,8 @@ class ChangeElementInformationCommand : public QUndoCommand
 	private:
 		QMap<QPointer<Element>, QPair<DiagramContext, DiagramContext>> m_map;
 		QMap<QPointer<Element>, QPointer<Element>> m_unlinked_reports;
+			///The reports whose new label redo() left free to be linked by
+		QList<QPointer<Element>> m_freed_reports;
 		bool m_first_redo = true;
 		bool m_linked_footprints = false;
 		bool m_stays = false;

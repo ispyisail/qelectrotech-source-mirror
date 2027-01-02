@@ -81,6 +81,13 @@ bool ChangeElementInformationCommand::mergeWith(const QUndoCommand *other)
 							 m_map.value(key).first,
 							 other_undo->m_map.value(key).second));
 		}
+			//The link to put back is the one before the first new label
+		for (const auto &report : other_undo->m_freed_reports) {
+			if (m_freed_reports.contains(report)) continue;
+			m_freed_reports << report;
+			if (Element *partner = other_undo->m_unlinked_reports.value(report))
+				m_unlinked_reports.insert(report, partner);
+		}
 			//From the first label to the last one: a label typed letter by
 			//letter names strips on the way nobody asked for
 		if (m_strips || other_undo->m_strips)
@@ -105,25 +112,18 @@ void ChangeElementInformationCommand::undo()
 {
 	if (m_strips) m_strips->undo();
 	QUndoCommand::undo();
+		//The link the new label made goes with that label: redo() had left
+		//the report free
+	for (const auto &report : std::as_const(m_freed_reports)) {
+		if (report && !report->isFree()) report->unlinkAllElements();
+	}
 	for (auto element : m_map.keys()) {
-		if (element) {
-				//The link the new label made goes with that label: redo()
-				//had left the report free
-			if ((element->linkType() & Element::AllReport)
-				&& m_map.value(element).first.value("label").toString()
-					!= m_map.value(element).second.value("label").toString()
-				&& element->diagram() && element->diagram()->project()
-				&& element->diagram()->project()->chainedReports()
-				&& !element->isFree())
-				element->unlinkAllElements();
-			element->setElementInformations(m_map.value(element).first);
-			if (m_unlinked_reports.contains(element)) {
-				Element *partner = m_unlinked_reports.value(element).data();
-				if (partner) {
-					element->linkToElement(partner);
-				}
-			}
-		}
+		if (element) element->setElementInformations(m_map.value(element).first);
+	}
+		//Once all have their old label: of two linked reports both may be
+		//in this command
+	for (auto it = m_unlinked_reports.cbegin() ; it != m_unlinked_reports.cend() ; ++it) {
+		if (it.key() && it.value()) it.key()->linkToElement(it.value());
 	}
 	updateProjectDB();
 }
@@ -145,6 +145,7 @@ void ChangeElementInformationCommand::redo()
 				                     m_map.value(element).second.value("label").toString();
 				if (label_changed && element->diagram() && element->diagram()->project() &&
 				    element->diagram()->project()->chainedReports()) {
+					if (!m_freed_reports.contains(element)) m_freed_reports << element;
 					if (!element->isFree()) {
 						Element *partner = element->jumpTarget();
 						if (partner) {
