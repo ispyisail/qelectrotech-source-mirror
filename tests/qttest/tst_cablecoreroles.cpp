@@ -734,6 +734,7 @@ class tst_cablecoreroles : public QObject
 		QTest::newRow("PE'") << "PE'" << 1;
 		QTest::newRow("PE.4") << "PE.4" << 1;
 		QTest::newRow("AC.PE") << "AC.PE" << 1;
+		QTest::newRow("neutral and earth") << "N-PE" << 0;
 		QTest::newRow("functional earth") << "FE" << 1;
 		QTest::newRow("no name") << "" << 1;
 	}

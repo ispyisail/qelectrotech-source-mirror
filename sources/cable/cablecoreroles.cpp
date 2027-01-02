@@ -35,14 +35,18 @@ namespace {
 	const QString neutral_code = QStringLiteral("BU");
 
 		/// Whether a pin has PE as a word of its own in its name: PE', PE.4,
-		/// PE_in, AC.PE
+		/// PE_in, AC.PE; not beside one of another wire, as in N-PE
 	bool isEarthPin(const QString &pin)
 	{
 		static const QRegularExpression signs(QStringLiteral("[^A-Za-z0-9]+"));
-		for (const QString &word : pin.split(signs, Qt::SkipEmptyParts))
-			if (CableCoreRoles::roleOfName(word) == CableCoreRoles::Role::Protective)
-				return true;
-		return false;
+		bool earth = false;
+		for (const QString &word : pin.split(signs, Qt::SkipEmptyParts)) {
+			const CableCoreRoles::Role role = CableCoreRoles::roleOfName(word);
+			if (role == CableCoreRoles::Role::Neutral
+					|| role == CableCoreRoles::Role::Other) return false;
+			earth = earth || role == CableCoreRoles::Role::Protective;
+		}
+		return earth;
 	}
 
 		/// What the end of a wire is called: its pin, and for a terminal
