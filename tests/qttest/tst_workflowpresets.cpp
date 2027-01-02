@@ -589,6 +589,13 @@ private slots:
 		WorkflowPresets::use(Kind::Structured);
 		QCOMPARE(QSettings().value(table).toString(), QStringLiteral("label"));
 		QCOMPARE(QSettings().value(print).toBool(), false);
+
+			//What is kept goes with its setting into a saved workflow
+		for (const QString &key : {table, print, in_export}) {
+			const QString kept = key + QStringLiteral("_before_parts_driven");
+			QVERIFY(WorkflowPresets::keys().contains(kept));
+			QCOMPARE(ConfigProfile::partOf(kept), ConfigProfile::partOf(key));
+		}
 	}
 
 	void theWindow()
