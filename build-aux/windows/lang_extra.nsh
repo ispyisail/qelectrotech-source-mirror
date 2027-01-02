@@ -20,10 +20,11 @@
         LangString var4              ${LANG_ENGLISH}  "Examples of diagrams"
         LangString var5              ${LANG_ENGLISH}  "Fonts"
         LangString Mcp               ${LANG_ENGLISH}  "AI assistant (MCP)"
-        LangString var6              ${LANG_ENGLISH}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_ENGLISH}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_ENGLISH}  "Python for the AI assistant"
-        LangString var7              ${LANG_ENGLISH}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_ENGLISH}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_ENGLISH}  "Uninstallation of the previous version failed.$\nPlease uninstall ${SOFT_NAME} manually before continuing."
+        LangString inUse             ${LANG_ENGLISH}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
 
         
         LangString installed         ${LANG_KOREAN} "${SOFT_NAME}이(가) 이미 설치되어 있습니다. $\n$\n이전 버전을 제거하려면 `OK`를, 업그레이드를 취소하려면 `Cancel`을 클릭하세요."
@@ -48,10 +49,11 @@
         LangString var4              ${LANG_KOREAN} "도면 예제"
         LangString var5              ${LANG_KOREAN}  "글꼴"
         LangString Mcp               ${LANG_KOREAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_KOREAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_KOREAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_KOREAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_KOREAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_KOREAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_KOREAN} "이전 버전을 제거하지 못했습니다.$\n계속하기 전에 ${SOFT_NAME}을(를) 수동으로 제거해 주세요."
+        LangString inUse             ${LANG_KOREAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
 
 
         LangString installed         ${LANG_POLISH}  "${SOFT_NAME} jest już zainstalowany. $\n$\nKliknij `OK` aby odinstalować poprzednią wersję lub `Anuluj` aby przerwać aktualizację."
@@ -76,10 +78,11 @@
         LangString var4              ${LANG_POLISH}  "Przykłady schematów"
         LangString var5              ${LANG_POLISH}  "Czcionki"
         LangString Mcp               ${LANG_POLISH}  "AI assistant (MCP)"
-        LangString var6              ${LANG_POLISH}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_POLISH}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_POLISH}  "Python for the AI assistant"
-        LangString var7              ${LANG_POLISH}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_POLISH}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_POLISH}  "Odinstalowanie poprzedniej wersji nie powiodło się.$\nPrzed kontynuowaniem odinstaluj ręcznie program ${SOFT_NAME}."
+        LangString inUse             ${LANG_POLISH}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_GREEK}  "${SOFT_NAME} είναι ήδη εγκατεστημένο. $\n$\nΠάτησε `OK` για αφαίρεση της προηγούμενης έκδοσης ή `Cancel` για ακύρωση της αναβάθμισης." 
@@ -104,10 +107,11 @@
         LangString var4              ${LANG_GREEK}  "Παραδείγματα διαγραμμάτων"
         LangString var5              ${LANG_GREEK}  "Γραμματοσειρές"
         LangString Mcp               ${LANG_GREEK}  "AI assistant (MCP)"
-        LangString var6              ${LANG_GREEK}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_GREEK}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_GREEK}  "Python for the AI assistant"
-        LangString var7              ${LANG_GREEK}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_GREEK}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_GREEK}  "Η απεγκατάσταση της προηγούμενης έκδοσης απέτυχε.$\nΠαρακαλώ απεγκαταστήστε χειροκίνητα το ${SOFT_NAME} πριν συνεχίσετε."
+        LangString inUse             ${LANG_GREEK}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_CZECH} "${SOFT_NAME} je již nainstalován. $\n$\nKlikněte na `OK` pro odebrání předchozí verze nebo na `Zrušit` pro zrušení tohoto upgradu." 
@@ -132,10 +136,11 @@
         LangString var4              ${LANG_CZECH}  "Příklady schémat"
         LangString var5              ${LANG_CZECH}  "Písma"
         LangString Mcp               ${LANG_CZECH}  "AI assistant (MCP)"
-        LangString var6              ${LANG_CZECH}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_CZECH}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_CZECH}  "Python for the AI assistant"
-        LangString var7              ${LANG_CZECH}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_CZECH}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_CZECH}  "Odinstalování předchozí verze se nezdařilo.$\nPřed pokračováním prosím odinstalujte ${SOFT_NAME} ručně."
+        LangString inUse             ${LANG_CZECH}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_SPANISH} "${SOFT_NAME} ya está instalado. $\n$\nHaga clic en `Aceptar` para eliminar la versión anterior o en `Cancelar` para cancelar esta actualización." 
@@ -160,10 +165,11 @@
         LangString var4              ${LANG_SPANISH}  "Ejemplos de esquemas"
         LangString var5              ${LANG_SPANISH}  "Fuentes"
         LangString Mcp               ${LANG_SPANISH}  "AI assistant (MCP)"
-        LangString var6              ${LANG_SPANISH}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_SPANISH}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_SPANISH}  "Python for the AI assistant"
-        LangString var7              ${LANG_SPANISH}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_SPANISH}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_SPANISH}  "La desinstalación de la versión anterior ha fallado.$\nPor favor, desinstale ${SOFT_NAME} manualmente antes de continuar."
+        LangString inUse             ${LANG_SPANISH}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_GERMAN} "${SOFT_NAME} ist bereits installiert. $\n$\nKlicken Sie auf `OK`, um die alte Version zu deinstallieren, oder auf `Abbrechen`, um das Upgrade abzubrechen." 
@@ -188,10 +194,11 @@
         LangString var4              ${LANG_GERMAN}  "Schaltplan-Beispiele"
         LangString var5              ${LANG_GERMAN}  "Schriften"
         LangString Mcp               ${LANG_GERMAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_GERMAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_GERMAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_GERMAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_GERMAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_GERMAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_GERMAN}  "Die Deinstallation der vorherigen Version ist fehlgeschlagen.$\nBitte deinstallieren Sie ${SOFT_NAME} manuell, bevor Sie fortfahren."
+        LangString inUse             ${LANG_GERMAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_RUSSIAN} "${SOFT_NAME} уже установлен. $\n$\nДля удаления предыдущей версии нажмите `OK` или `Cancel` для отмены обновления." 
@@ -216,10 +223,11 @@
         LangString var4              ${LANG_RUSSIAN}  "Примеры схем"
         LangString var5              ${LANG_RUSSIAN}  "Шрифты"
         LangString Mcp               ${LANG_RUSSIAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_RUSSIAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_RUSSIAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_RUSSIAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_RUSSIAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_RUSSIAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_RUSSIAN}  "Удаление предыдущей версии завершилось с ошибкой.$\nПожалуйста, удалите ${SOFT_NAME} вручную перед продолжением."
+        LangString inUse             ${LANG_RUSSIAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_ARABIC} "${SOFT_NAME} مثبَّت بالفعل. $\n$\nانقر على `موافق` لإزالة الإصدار السابق أو على `إلغاء` لإلغاء هذا التحديث." 
@@ -244,10 +252,11 @@
         LangString var4              ${LANG_ARABIC}  "أمثلة على المخططات"
         LangString var5              ${LANG_ARABIC}  "الخطوط"
         LangString Mcp               ${LANG_ARABIC}  "AI assistant (MCP)"
-        LangString var6              ${LANG_ARABIC}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_ARABIC}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_ARABIC}  "Python for the AI assistant"
-        LangString var7              ${LANG_ARABIC}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_ARABIC}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_ARABIC}  "فشل إلغاء تثبيت الإصدار السابق. يرجى إلغاء تثبيت ${SOFT_NAME} يدويًا قبل المتابعة."
+        LangString inUse             ${LANG_ARABIC}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_CATALAN} "${SOFT_NAME} ja està instal·lat. $\n$\nFeu clic a `D'acord` per eliminar la versió anterior o a `Cancel·la` per cancel·lar aquesta actualització." 
@@ -272,10 +281,11 @@
         LangString var4              ${LANG_CATALAN}  "Exemples d'esquemes"
         LangString var5              ${LANG_CATALAN}  "Tipus de lletra"
         LangString Mcp               ${LANG_CATALAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_CATALAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_CATALAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_CATALAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_CATALAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_CATALAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_CATALAN}  "La desinstal·lació de la versió anterior ha fallat.$\nSi us plau, desinstal·leu ${SOFT_NAME} manualment abans de continuar."
+        LangString inUse             ${LANG_CATALAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_ITALIAN} "${SOFT_NAME} &egrave; già installato. $\n$\nFare click su `OK` per rimuovere la versione precedente o su `Annulla` per annullare questo aggiornamento." 
@@ -300,10 +310,11 @@
         LangString var4              ${LANG_ITALIAN}  "Schemi di esempio"
         LangString var5              ${LANG_ITALIAN}  "Caratteri"
         LangString Mcp               ${LANG_ITALIAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_ITALIAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_ITALIAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_ITALIAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_ITALIAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_ITALIAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_ITALIAN}  "La disinstallazione della versione precedente non è riuscita.$\nSi prega di disinstallare ${SOFT_NAME} manualmente prima di continuare."
+        LangString inUse             ${LANG_ITALIAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_PORTUGUESE} "${SOFT_NAME} já está instalado. $\n$\nClique em `OK` para remover a versão anterior ou em `Cancelar` para cancelar esta atualização." 
@@ -328,10 +339,11 @@
         LangString var4              ${LANG_PORTUGUESE}  "Exemplos de esquemas"
         LangString var5              ${LANG_PORTUGUESE}  "Fontes"
         LangString Mcp               ${LANG_PORTUGUESE}  "AI assistant (MCP)"
-        LangString var6              ${LANG_PORTUGUESE}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_PORTUGUESE}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_PORTUGUESE}  "Python for the AI assistant"
-        LangString var7              ${LANG_PORTUGUESE}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_PORTUGUESE}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_PORTUGUESE}  "A desinstalação da versão anterior falhou.$\nPor favor, desinstale ${SOFT_NAME} manualmente antes de continuar."
+        LangString inUse             ${LANG_PORTUGUESE}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_ROMANIAN} "${SOFT_NAME} este deja instalat. $\n$\nFaceți clic pe `OK` pentru a elimina versiunea anterioară sau pe `Anulare` pentru a anula această actualizare." 
@@ -356,10 +368,11 @@
         LangString var4              ${LANG_ROMANIAN}  "Exemple de scheme"
         LangString var5              ${LANG_ROMANIAN}  "Fonturi"
         LangString Mcp               ${LANG_ROMANIAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_ROMANIAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_ROMANIAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_ROMANIAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_ROMANIAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_ROMANIAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_ROMANIAN}  "Dezinstalarea versiunii anterioare a eșuat.$\nVă rugăm să dezinstalați ${SOFT_NAME} manual înainte de a continua."
+        LangString inUse             ${LANG_ROMANIAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_CROATIAN} "${SOFT_NAME} je već instaliran. $\n$\nKliknite `U redu` za uklanjanje prethodne verzije ili `Odustani` za odustajanje od nadogradnje." 
@@ -384,10 +397,11 @@
         LangString var4              ${LANG_CROATIAN}  "Primjeri shema"
         LangString var5              ${LANG_CROATIAN}  "Fontovi"
         LangString Mcp               ${LANG_CROATIAN}  "AI assistant (MCP)"
-        LangString var6              ${LANG_CROATIAN}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_CROATIAN}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_CROATIAN}  "Python for the AI assistant"
-        LangString var7              ${LANG_CROATIAN}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_CROATIAN}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_CROATIAN}  "Deinstalacija prethodne verzije nije uspjela.$\nMolimo deinstalirajte ${SOFT_NAME} ručno prije nastavka."
+        LangString inUse             ${LANG_CROATIAN}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_DUTCH}  "${SOFT_NAME} is al geinstalleerd. $\n$\nklik `OK` om vorige versie te verwijderen of `annuleer` om deze upgrade te annuleren."
@@ -412,10 +426,11 @@
         LangString var4              ${LANG_DUTCH}  "Voorbeelden van schema's"
         LangString var5              ${LANG_DUTCH}  "Lettertypen"
         LangString Mcp               ${LANG_DUTCH}  "AI assistant (MCP)"
-        LangString var6              ${LANG_DUTCH}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_DUTCH}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_DUTCH}  "Python for the AI assistant"
-        LangString var7              ${LANG_DUTCH}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_DUTCH}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_DUTCH}  "Het verwijderen van de vorige versie is mislukt.$\nVerwijder ${SOFT_NAME} handmatig voordat u verdergaat."
+        LangString inUse             ${LANG_DUTCH}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
         
         
         LangString installed         ${LANG_DANISH} "${SOFT_NAME} er allerede installeret. $\n$\nKlik `Ok` for at fjerne foregående version eller `Annuller` for at annullere opgraderingen." 
@@ -440,10 +455,11 @@
         LangString var4              ${LANG_DANISH}  "Diagram eksempler"
         LangString var5              ${LANG_DANISH}  "Skrifttyper"
         LangString Mcp               ${LANG_DANISH}  "AI assistant (MCP)"
-        LangString var6              ${LANG_DANISH}  "Lets an AI assistant open, check and edit your drawings. Needs Python: your own, or the one offered below"
+        LangString var6              ${LANG_DANISH}  "Needed by the imports from FluidSIM, sPlan, WSCAD and EPLAN, and by an AI assistant set up to use Python. Other AI assistants use the server in ${SOFT_NAME} itself"
         LangString McpPython         ${LANG_DANISH}  "Python for the AI assistant"
-        LangString var7              ${LANG_DANISH}  "Python from python.org, used only by the AI assistant component. Not needed if Python is already installed (about 12 MB)"
+        LangString var7              ${LANG_DANISH}  "Python from python.org, for the component above and the FluidSIM import. Not needed if Python is already installed (about 12 MB)"
         LangString uninstFailed      ${LANG_DANISH}  "Afinstallation af den tidligere version mislykkedes.$\nAfinstaller venligst ${SOFT_NAME} manuelt, inden du fortsætter."
+        LangString inUse             ${LANG_DANISH}  "${SOFT_NAME} is in use, so it cannot be updated or removed.$\n$\nClose it, and any AI assistant connected to it, then click `Retry`."
 
         
         

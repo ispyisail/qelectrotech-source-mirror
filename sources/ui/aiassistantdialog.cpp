@@ -49,14 +49,16 @@ AiAssistantDialog::AiAssistantDialog(QWidget *parent) :
 	setWindowTitle(tr("Connect an AI assistant"));
 	resize(720, 560);
 
-#ifdef Q_OS_WIN
-	const bool windows = true;
-#else
-	const bool windows = false;
+	// The same condition as QET_HAS_MCP in main.cpp
+#if defined(QET_HAS_SCRIPTING) && QT_CONFIG(process)
+	m_paths.program = QCoreApplication::applicationFilePath();
 #endif
-	m_paths = AiAssistantSetup::detect(QCoreApplication::applicationDirPath(),
-					   QCoreApplication::applicationFilePath(),
-					   windows);
+	m_paths.launcher = AiAssistantSetup::launcher(
+				QCoreApplication::applicationFilePath(),
+				qEnvironmentVariable("SNAP"),
+				qEnvironmentVariable("SNAP_INSTANCE_NAME",
+						     qEnvironmentVariable("SNAP_NAME")),
+				qEnvironmentVariable("FLATPAK_ID"));
 	m_paths.appimage = AiAssistantSetup::appImage(
 				QCoreApplication::applicationDirPath(),
 				qEnvironmentVariable("APPIMAGE"),
@@ -69,7 +71,7 @@ AiAssistantDialog::AiAssistantDialog(QWidget *parent) :
 	const bool appimage_gone = !m_paths.appimage.isEmpty()
 			&& !QFileInfo(m_paths.appimage).isFile();
 	if (translocated || appimage_gone)
-		m_paths.server.clear();
+		m_paths.program.clear();
 
 	auto *layout = new QVBoxLayout(this);
 
@@ -83,7 +85,7 @@ AiAssistantDialog::AiAssistantDialog(QWidget *parent) :
 	intro->setOpenExternalLinks(true);
 	layout->addWidget(intro);
 
-	if (m_paths.server.isEmpty()) {
+	if (m_paths.program.isEmpty()) {
 		auto *missing = new QLabel(translocated
 			? tr("<b>macOS is running QElectroTech from a temporary "
 			     "place.</b> Quit it, move it to the Applications folder "
@@ -92,36 +94,14 @@ AiAssistantDialog::AiAssistantDialog(QWidget *parent) :
 			? tr("<b>The AppImage file was moved or renamed since "
 			     "QElectroTech started.</b> Quit QElectroTech, then "
 			     "start it again.")
-			: tr("<b>The MCP server is not installed with this version of "
-			   "QElectroTech.</b> The guide explains how to get it."),
+			: tr("<b>This QElectroTech was built without the MCP "
+			     "server.</b> The guide explains how to get it."),
 			this);
 		missing->setWordWrap(true);
 		layout->addWidget(missing);
 	}
 
-	if (!m_paths.server.isEmpty()
-	    && m_paths.python_status != AiAssistantSetup::PythonStatus::Found) {
-		QString text;
-		if (m_paths.python_status == AiAssistantSetup::PythonStatus::StoreShortcut)
-			text = tr("<b>Python may not be installed.</b> Only the Microsoft Store "
-				  "“python” shortcut was found: without Python, it opens the "
-				  "Store instead of starting the server.");
-		else
-			text = tr("<b>Python was not found on this computer</b> (command "
-				  "“%1”). The server needs it.").arg(m_paths.python);
-		if (windows)
-			text += QLatin1Char(' ') + tr("Run the QElectroTech installer again and "
-						      "tick “Python for the AI assistant”, or "
-						      "install Python from python.org.");
-		else
-			text += QLatin1Char(' ') + tr("Install Python 3 with your system's "
-						      "package manager.");
-		auto *python = new QLabel(text, this);
-		python->setWordWrap(true);
-		layout->addWidget(python);
-	}
-
-	if (!m_paths.server.isEmpty() && !m_paths.appimage.isEmpty()) {
+	if (!m_paths.program.isEmpty() && !m_paths.appimage.isEmpty()) {
 		auto *renamed = new QLabel(
 			tr("The text names this AppImage file. Copy it again if you "
 			   "rename the file or update QElectroTech."),
@@ -199,9 +179,9 @@ void AiAssistantDialog::refresh()
 			      "only the “qet” entry."));
 
 	const QString workspace = m_workspace->text().trimmed();
-	const bool ready = !m_paths.server.isEmpty() && !workspace.isEmpty();
+	const bool ready = !m_paths.program.isEmpty() && !workspace.isEmpty();
 	m_copy->setEnabled(ready);
-	if (m_paths.server.isEmpty())
+	if (m_paths.program.isEmpty())
 		m_text->setPlainText(QString());
 	else if (workspace.isEmpty())
 		m_text->setPlainText(tr("Choose your diagrams folder first."));

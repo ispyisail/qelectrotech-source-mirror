@@ -36,7 +36,9 @@ namespace {
 
 /**
 	@brief FluidSimImport::pythons
-	The "py" launcher on Windows, then python3 and python on the PATH. The
+	On Windows, the Python its packages can install with QElectroTech
+	("Python for the AI assistant"), then the "py" launcher: that one may be
+	left without any Python. Then python3 and python on the PATH. The
 	Windows Store shortcut (WindowsApps) is left out: it opens the Store
 	instead of running a program.
 */
@@ -44,6 +46,9 @@ QStringList FluidSimImport::pythons()
 {
 	QStringList out;
 #ifdef Q_OS_WIN
+	const QFileInfo own(QCoreApplication::applicationDirPath()
+			+ QStringLiteral("/../mcp/python/python.exe"));
+	if (own.isFile()) out << QDir::cleanPath(own.absoluteFilePath());
 	const QStringList names{QStringLiteral("py"), QStringLiteral("python3"), QStringLiteral("python")};
 #else
 	const QStringList names{QStringLiteral("python3"), QStringLiteral("python")};

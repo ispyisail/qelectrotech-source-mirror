@@ -22,23 +22,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QStandardPaths>
 
 namespace {
-
-/**
-	The first of \a candidates that is a file, as a clean absolute path,
-	or an empty string.
-*/
-QString firstFile(const QStringList &candidates)
-{
-	for (const QString &c : candidates) {
-		const QFileInfo info(c);
-		if (info.isFile())
-			return QDir::cleanPath(info.absoluteFilePath());
-	}
-	return QString();
-}
 
 QJsonObject environment(const AiAssistantSetup::Paths &paths,
 			const QString &workspace,
@@ -46,16 +31,12 @@ QJsonObject environment(const AiAssistantSetup::Paths &paths,
 {
 	QJsonObject env;
 	env.insert(QStringLiteral("QET_MCP_WORKSPACE"), QDir::toNativeSeparators(workspace));
-	// The server in an AppImage finds the QElectroTech beside it. The path
-	// of this one is in the mounted AppImage and ends with this run.
-	if (paths.appimage.isEmpty())
-		env.insert(QStringLiteral("QET_BINARY"), QDir::toNativeSeparators(paths.qet_binary));
 	// Without FUSE an AppImage unpacks itself instead of being mounted, and
 	// has to be told so at each start. Every run shares that folder:
 	// NO_CLEANUP has the server leave it to a QElectroTech still open.
 	// (The runtimes of November and December 2026 keep it either way,
 	// also when the QElectroTech that made it closes first.)
-	else if (paths.appimage_extracted) {
+	if (!paths.appimage.isEmpty() && paths.appimage_extracted) {
 		env.insert(QStringLiteral("APPIMAGE_EXTRACT_AND_RUN"), QStringLiteral("1"));
 		env.insert(QStringLiteral("NO_CLEANUP"), QStringLiteral("1"));
 	}
@@ -80,62 +61,6 @@ QList<AiAssistantSetup::Client> AiAssistantSetup::clients()
 	return {Client::ClaudeDesktop, Client::ClaudeCode, Client::VsCode,
 		Client::Cursor, Client::GeminiCli, Client::CodexCli,
 		Client::LmStudio};
-}
-
-/**
-	@brief AiAssistantSetup::detect
-	Finds the server beside this QElectroTech, in the three places its
-	packages put it: <root>/mcp/ beside <root>/bin/ (the Windows installers
-	and portable folder), <prefix>/share/qelectrotech/mcp/ beside
-	<prefix>/bin/ (make install) and Contents/Resources/mcp/ beside
-	Contents/MacOS/ (the macOS application bundle). On Windows the Python
-	the installer can add is preferred to one on PATH.
-	@param application_dir : QCoreApplication::applicationDirPath()
-	@param application_file : QCoreApplication::applicationFilePath()
-	@param windows : true on Windows, where Python is "python", not "python3"
-	@param find_executable : looks a program up on PATH; empty means
-	QStandardPaths::findExecutable(). Given in tests.
-*/
-AiAssistantSetup::Paths AiAssistantSetup::detect(const QString &application_dir,
-						 const QString &application_file,
-						 bool windows,
-						 const ExecutableFinder &find_executable)
-{
-	const QDir bin(application_dir);
-	Paths paths;
-	paths.qet_binary = QDir::cleanPath(application_file);
-	paths.server = firstFile({
-		bin.filePath(QStringLiteral("../mcp/qet_mcp.py")),
-		bin.filePath(QStringLiteral("../share/qelectrotech/mcp/qet_mcp.py")),
-		bin.filePath(QStringLiteral("../Resources/mcp/qet_mcp.py"))});
-
-	paths.python = windows ? QStringLiteral("python") : QStringLiteral("python3");
-	if (windows) {
-		const QString bundled = firstFile({
-			bin.filePath(QStringLiteral("../mcp/python/python.exe"))});
-		if (!bundled.isEmpty()) {
-			paths.python = bundled;
-			paths.python_status = PythonStatus::Found;
-			return paths;
-		}
-	}
-
-	const ExecutableFinder find = find_executable
-			? find_executable
-			: ExecutableFinder([](const QString &name) {
-				  return QStandardPaths::findExecutable(name); });
-	const QString found = find(paths.python);
-	if (found.isEmpty())
-		paths.python_status = PythonStatus::Missing;
-	// Windows 10 and 11 put a python.exe in WindowsApps that only opens the
-	// Microsoft Store. A Python installed from the Store answers from there
-	// too, so this cannot tell the two apart: say which it may be.
-	else if (windows && QString(found).replace(QLatin1Char('\\'), QLatin1Char('/'))
-			 .contains(QLatin1String("/WindowsApps/"), Qt::CaseInsensitive))
-		paths.python_status = PythonStatus::StoreShortcut;
-	else
-		paths.python_status = PythonStatus::Found;
-	return paths;
 }
 
 /**
@@ -176,6 +101,31 @@ bool AiAssistantSetup::isExtractedAppImage(const QString &appdir)
 }
 
 /**
+	@brief AiAssistantSetup::launcher
+	The program in a snap or flatpak only works inside it, and its path is
+	not the same outside or after an update.
+	@param program : QCoreApplication::applicationFilePath()
+	@param snap : the SNAP variable, the folder of the snap
+	@param snap_name : the SNAP_INSTANCE_NAME variable
+	@param flatpak_id : the FLATPAK_ID variable
+	@return the command that starts this QElectroTech from outside, empty
+	when it is in neither. Another program's variables may be inherited, so
+	the program's path decides.
+*/
+QStringList AiAssistantSetup::launcher(const QString &program,
+				       const QString &snap,
+				       const QString &snap_name,
+				       const QString &flatpak_id)
+{
+	if (!snap.isEmpty() && !snap_name.isEmpty()
+	    && program.startsWith(snap + QLatin1Char('/')))
+		return {QStringLiteral("snap"), QStringLiteral("run"), snap_name};
+	if (!flatpak_id.isEmpty() && program.startsWith(QLatin1String("/app/")))
+		return {QStringLiteral("flatpak"), QStringLiteral("run"), flatpak_id};
+	return {};
+}
+
+/**
 	@brief AiAssistantSetup::isTranslocated
 	macOS starts a downloaded application that was not moved since from a
 	temporary read-only copy, so its paths end with this run.
@@ -191,24 +141,30 @@ bool AiAssistantSetup::isTranslocated(const QString &application_dir)
 	@return the text to paste into \a client's configuration: JSON for all
 	but Codex CLI, which reads TOML. Windows paths come out with native
 	separators, escaped as each format requires. From an AppImage, the
-	server is started through the AppImage file ("mcp", see its AppRun).
+	AppImage file is started: the program in it has no lasting path. A snap
+	or flatpak is started with its own command.
 */
 QString AiAssistantSetup::configuration(Client client,
 					const Paths &paths,
 					const QString &workspace,
 					bool allow_edit)
 {
-	const bool in_appimage = !paths.appimage.isEmpty();
-	const QString command = QDir::toNativeSeparators(
-				in_appimage ? paths.appimage : paths.python);
-	const QString argument = in_appimage ? QStringLiteral("mcp")
-					     : QDir::toNativeSeparators(paths.server);
+	QStringList arguments = paths.launcher;
+	const QString command = !arguments.isEmpty()
+			? arguments.takeFirst()
+			: QDir::toNativeSeparators(paths.appimage.isEmpty()
+						   ? paths.program : paths.appimage);
+	arguments << QStringLiteral("--mcp");
 	const QJsonObject env = environment(paths, workspace, allow_edit);
 
 	if (client == Client::CodexCli) {
 		QString text = QStringLiteral("[mcp_servers.qet]\n");
 		text += QStringLiteral("command = ") + toml(command) + QLatin1Char('\n');
-		text += QStringLiteral("args = [") + toml(argument) + QStringLiteral("]\n\n");
+		QStringList quoted;
+		for (const QString &argument : std::as_const(arguments))
+			quoted << toml(argument);
+		text += QStringLiteral("args = [") + quoted.join(QStringLiteral(", "))
+				+ QStringLiteral("]\n\n");
 		text += QStringLiteral("[mcp_servers.qet.env]\n");
 		for (auto it = env.constBegin(); it != env.constEnd(); ++it)
 			text += it.key() + QStringLiteral(" = ") + toml(it.value().toString()) + QLatin1Char('\n');
@@ -219,7 +175,7 @@ QString AiAssistantSetup::configuration(Client client,
 	if (client == Client::VsCode || client == Client::Cursor)
 		server_entry.insert(QStringLiteral("type"), QStringLiteral("stdio"));
 	server_entry.insert(QStringLiteral("command"), command);
-	server_entry.insert(QStringLiteral("args"), QJsonArray{argument});
+	server_entry.insert(QStringLiteral("args"), QJsonArray::fromStringList(arguments));
 	server_entry.insert(QStringLiteral("env"), env);
 
 	// VS Code names the list "servers"; every other client, "mcpServers".

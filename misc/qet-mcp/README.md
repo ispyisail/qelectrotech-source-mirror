@@ -104,12 +104,13 @@ finds the installed element collection).
 ## Without Python: `qelectrotech --mcp`
 
 QElectroTech has this server in itself too, so that an assistant needs
-nothing else installed:
+nothing else installed. *Help > Connect an AI assistant* writes the text for
+your assistant, with your own paths; it looks like this:
 
 ```json
 {
   "mcpServers": {
-    "qelectrotech": {
+    "qet": {
       "command": "/usr/bin/qelectrotech",
       "args": ["--mcp"],
       "env": {
@@ -133,7 +134,19 @@ settings; after changing that folder, restart the server. A project or file
 named through a link is opened under its real name, so an exported title block
 shows that one. It keeps the last projects open: a second `qet_query` on a large
 project takes hundredths of a second. On Windows, close the assistant before
-updating QElectroTech, because the program is in use while it is connected.
+updating QElectroTech, because the program is in use while it is connected; the
+installer asks for it.
+
+From an AppImage, `command` is the AppImage file. Its name carries the version:
+rename it to a fixed one, or change `command` when you update. Where AppImages
+only start with `--appimage-extract-and-run` (no FUSE), add
+`"APPIMAGE_EXTRACT_AND_RUN": "1"` and `"NO_CLEANUP": "1"` to `env`.
+
+The snap is started with `"command": "snap"` and
+`"args": ["run", "qelectrotech", "--mcp"]`, the flatpak with `"flatpak"` and
+`["run", "org.qelectrotech.QElectroTech", "--mcp"]`. Neither has been tested yet.
+The snap can only open files in your home folder, not in hidden folders, or on
+removable drives.
 
 `tools.json` is written by this server and read by that one: the descriptions of
 the tools, what the operations of `qet_edit` take, and the rules and numbers of
@@ -149,14 +162,15 @@ the folios and answers in `fixtures/layout.json`.
 
 ## Installed with QElectroTech
 
-QElectroTech's packages install the server next to the program, and from
-there it finds that QElectroTech and its element collection by itself:
+QElectroTech's packages also install this Python server next to the program,
+for assistants already set up to use it. From there it finds that QElectroTech
+and its element collection by itself:
 
 | Package | Server | Finds |
 |---|---|---|
 | `make install`, Linux distributions | `<prefix>/share/qelectrotech/mcp/qet_mcp.py` | `<prefix>/bin/qelectrotech`, `<prefix>/share/qelectrotech/elements` |
 | Windows installer, MSI, portable folder | `<folder>\mcp\qet_mcp.py` (the "AI assistant (MCP)" component) | `<folder>\bin\QElectroTech.exe`, `<folder>\elements` |
-| AppImage (x86_64; the aarch64 one has no server) | inside the AppImage: start it with `<file>.AppImage mcp` | the QElectroTech and collection in the AppImage |
+| AppImage (x86_64; the aarch64 one has only `--mcp`) | inside the AppImage: start it with `<file>.AppImage mcp` | the QElectroTech and collection in the AppImage |
 | macOS application bundle | `QElectroTech.app/Contents/Resources/mcp/qet_mcp.py` | `Contents/MacOS/qelectrotech`, `Contents/Resources/elements` |
 
 So a client configuration needs only the path to the server and the
@@ -177,16 +191,14 @@ From an AppImage, the server runs with your own `python3`:
 "args": ["mcp"]
 ```
 
-The file name carries the version: rename it to a fixed one, or change
-`command` when you update.
-
-Where AppImages only start with `--appimage-extract-and-run` (no FUSE), add
-`"APPIMAGE_EXTRACT_AND_RUN": "1"` and `"NO_CLEANUP": "1"` to `env`.
+What is said above of an AppImage's name, and of starting without FUSE, goes for
+this one too.
 
 Snap and flatpak install it too. Their QElectroTech is built to run inside
 the package's sandbox, and starting it from the server has not been tested:
 the tools that read a file work, exports and edits may not. If they fail,
-point `QET_BINARY` at a QElectroTech installed another way.
+use `--mcp` as shown above, or point `QET_BINARY` at a QElectroTech installed
+another way.
 
 ## Using it from the Claude app
 

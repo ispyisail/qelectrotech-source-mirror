@@ -40,6 +40,7 @@ Unicode true
 !include x64.nsh
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "Sections.nsh"
 !insertmacro Locate
 !insertmacro GetParameters
 !insertmacro GetOptions
@@ -407,6 +408,23 @@ FunctionEnd
 ; INSTALLER FUNCTIONS
 ;==============================================================================
 
+; Windows does not let a running program be removed. An update would take away
+; everything around it and then stop, so ask for it to be closed first. It may
+; have no window: an AI assistant runs it (qelectrotech --mcp), or the Python
+; installed here, for as long as it is connected.
+!macro WaitUntilClosed FILE
+    ${DoWhile} ${FileExists} "${FILE}"
+        ClearErrors
+        FileOpen $R4 "${FILE}" a
+        ${IfNot} ${Errors}
+            FileClose $R4
+            ${ExitDo}
+        ${EndIf}
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(inUse)" /SD IDCANCEL IDRETRY +2
+        Abort
+    ${Loop}
+!macroend
+
 Function .onInit
     ; NSIS 3: SetRegView in .onInit ensures InstallDirRegKey reads the right hive
     SetRegView 64
@@ -446,6 +464,18 @@ uninst:
         IntOp $R3 $R3 - 1
         StrCpy $R0 $R0 $R3                  ; remove trailing "
 unquoted:
+
+    ; Empty when another account installed it: HKCU is that account's
+    ${If} $R1 == ""
+        ${GetParent} "$R0" $R1
+    ${EndIf}
+    !insertmacro WaitUntilClosed "$R1\bin\${SOFT_NAME}.exe"
+    !insertmacro WaitUntilClosed "$R1\mcp\python\python.exe"
+
+    ; An assistant may be set up to use this Python: install it again
+    ${If} ${FileExists} "$R1\mcp\python\python.exe"
+        !insertmacro SelectSection ${SEC07}
+    ${EndIf}
 
     ClearErrors
     ${If} $R1 != ""
@@ -516,4 +546,6 @@ SectionEnd
 Function un.onInit
     SetRegView 64   ; NSIS 3: match the view used during install
     !insertmacro MUI_UNGETLANGUAGE
+    !insertmacro WaitUntilClosed "$INSTDIR\bin\${SOFT_NAME}.exe"
+    !insertmacro WaitUntilClosed "$INSTDIR\mcp\python\python.exe"
 FunctionEnd
