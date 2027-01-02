@@ -173,9 +173,19 @@ WireBranch wireBranchAt(Terminal *from, const QPointF &pos)
 		return {};
 
 	const QPointF a = points.at(stretch - 1), b = points.at(stretch);
-	const QList<QPointF> start = wayTo(
+	QList<QPointF> start = wayTo(
 				from, target,
 				qAbs(a.x() - b.x()) < qAbs(a.y() - b.y()));
+
+		//One which went round the symbol may meet the wire before the point
+		//it was let go on: it ends there, and does not run along to it
+	if (start.size() > 2) {
+		const QPointF met = start.at(start.size() - 2);
+		if (QLineF(met, pointOn(a, b, met, met)).length() < 0.01) {
+			start.removeLast();
+			target = met;
+		}
+	}
 
 		//The two ways on, from the branch to each end of the wire
 	QList<QPointF> to_start = points.mid(0, stretch);

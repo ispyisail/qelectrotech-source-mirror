@@ -1091,7 +1091,7 @@ private slots:
 		const QPointF pin = top->dockConductor();
 		const QPointF other = load->terminals().at(1)->dockConductor();
 		const qreal line = left->terminals().at(1)->dockConductor().y();
-		for (const qreal x : {200., 300.}) {
+		for (const qreal x : {200., 190., 210., 300.}) {
 			drawTo(top, QPointF(x, line));
 			QCOMPARE(top->conductors().size(), 1);
 			const QList<QPointF> way = top->conductors().first()->scenePoints();
@@ -1103,6 +1103,10 @@ private slots:
 				const QRectF stretch = QRectF(way.at(i - 1), way.at(i)).normalized().adjusted(-1, -1, 1, 1);
 				QVERIFY(!stretch.contains(other));
 			}
+				//It never turns straight back over itself
+			for (int i = 2 ; i < way.size() ; ++i)
+				QVERIFY(QPointF::dotProduct(way.at(i) - way.at(i - 1),
+											way.at(i - 1) - way.at(i - 2)) >= 0);
 			m_diagram->undoStack().undo();
 		}
 	}
