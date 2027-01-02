@@ -126,8 +126,7 @@ It has the same tools, with the same names, arguments and answers. One of them,
 *File > Import > Import FluidSIM circuit* runs.
 
 The same limits apply (`QET_MCP_WORKSPACE`, `QET_ENABLE_SCRIPTING`, see below).
-Started in the root of a disk, as some assistants do, it allows no folder until
-`QET_MCP_WORKSPACE` names one. It always runs the QElectroTech it is part of, so
+It always runs the QElectroTech it is part of, so
 `QET_BINARY` and `QET_MCP_BINARIES` have no effect. Its element collection is
 the one QElectroTech uses, including a folder of your own chosen in the
 settings; after changing that folder, restart the server. A project or file
@@ -290,7 +289,7 @@ So **data paths are confined to a workspace**:
 | | |
 |---|---|
 | `QET_MCP_WORKSPACE` | the directories tool calls may read and write, separated by `:` (`;` on Windows) |
-| unset | the directory the server was started in |
+| unset | the directory the server was started in; no folder if that is the root of a disk, where some assistants start it |
 | `QET_MCP_ALLOW_ANY_PATH=1` | turns the check off entirely |
 
 Set the workspace to the folder your drawings live in. A path outside it is
@@ -1060,7 +1059,7 @@ assigned wire in that list causes the operation to fail before any edit.
 | --- | --- |
 | `designation`, `type`, `manufacturer`, `manufacturer_reference`, `comment`, `installation`, `location`, `length` | Text. Editing `type` changes the description and keeps the existing cores. |
 | `article_number`, `machine_manufacturer_reference`, `supplier`, `ean` | Text: the article number, internal number, supplier and EAN. `article_number` is what an element keeps as `designation`; `manufacturer_reference` is the order number of both. |
-| `cross_section` | Text, for example `1.5 mm²`. The wires which are cores of the cable take it as their section. |
+| `cross_section` | Text, for example `1.5 mm²`. The wires which are cores of the cable take it as their section. For cores of different sizes, a list in core order, for example `2x0.75 + 6x0.22 mm²`: each wire takes the size of its own core, and `0` stands for a core without one. The numbers must add up to the cores of the cable, or every wire shows the text as it is. |
 | `show_designation`, `show_type`, `show_installation`, `show_location`, `show_length`, `show_core_names` | `"true"` or `"false"` |
 | `text_offset_x`, `text_offset_y`, `core_offset_x`, `core_offset_y` | Finite scene coordinates |
 | `font.NAME` | A QET font description, or an empty string to follow preferences. Use `designation`, `type`, `installation`, `location`, `length` or `cores` for `NAME`. |
