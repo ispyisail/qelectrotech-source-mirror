@@ -536,13 +536,14 @@ void TerminalStripItem::watchCable(Cable *cable)
 /**
  * @brief TerminalStripItem::cableChanged
  * A cable of the project changed, came or went: redraw this plan when it
- * shows the types of the cables
+ * shows the types of the cables, along them or in the list under it
  */
 void TerminalStripItem::cableChanged()
 {
 	auto *project = m_strip ? m_strip->project() : nullptr;
-	if (project && project->projectPropertiesHandler()
-				.terminalStripLayoutHandler().defaultLayout()->m_cable_type_shown) {
+	if (project && (QetSettings::stripCableDetailsShown()
+			|| project->projectPropertiesHandler()
+				.terminalStripLayoutHandler().defaultLayout()->m_cable_type_shown)) {
 		stripChanged();
 	}
 }
