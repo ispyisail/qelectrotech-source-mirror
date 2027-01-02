@@ -122,6 +122,23 @@ for q in ("drawn.qet", "741.qet", "fluid.qet", name):
 for tool, a in (("qet_diff", dict(before=w("741.qet"), after=w("drawn.qet"))), ("qet_element_info", dict(path=os.path.join(lib, os.path.basename(coil)))), ("qet_element_search", dict(directory=lib, query="coil")), ("qet_script_api", {}), ("qet_recording_list", {})):
     one, t1 = c.call(tool, **a); two, t2 = py.call(tool, **a); x, y = even(one), even(two)
     say(x == y, "as in Python: " + tool, ("%.1fs %.1fs" % (t1, t2),) + (() if x == y else (str(one)[:600], str(two)[:600])))
+# ---- small faults: both servers answer alike, and neither leads out
+sep = "\\" if NT else "/"
+up = sep.join([ws.replace("/", sep), "x", ".. ", ".. ", "ws-other", "secret.qet"]); os.makedirs(w("x"), exist_ok=True)
+say(None, "the system takes '.. ' for a step up:", (os.path.exists(up), os.path.exists(sep.join([ws.replace("/", sep), "x", ".. ", "741.qet"]))))
+for who, s in (("built-in", c), ("Python", py)):
+    r, t = s.call("qet_project_info", path=up); say("folio_count" not in r, who + ": not read through '.. '", r)
+    r, t = s.call("qet_project_new", output=sep.join([ws.replace("/", sep), "y", ".. ", ".. ", "ws-other", "made-%s.qet" % who]), title="t", folios=1)
+    say(not [f for f in os.listdir(other) if f.startswith("made")], who + ": nor written", r)
+    r, t = s.call("qet_edit", project=w("741.qet"), output=w("z.qet"), elements_dir=lib, operations=[{"op": "add_element", "folio": 0, "path": "common://a/.. /.. /x.elmt", "x": 0, "y": 0}])
+    say("leads out" in str(r), who + ": no symbol through '.. '", r)
+    r, t = s.call("qet_project_new", output=os.path.join(other, "way", "..", "..", "ws", "way.%s.qet" % who), title="t", folios=1)
+    say(not os.path.exists(os.path.join(other, "way")), who + ": no folder made on the way", r.get("refused"))
+    r, t = s.call("qet_element_info", path="common://" + os.path.basename(coil), elements_dir=lib); say("terminals" in r, who + ": a symbol by its collection name", r.get("refused"))
+    r, t = s.call("qet_edit", project=w("741.qet"), output=w("new", who, "e.qet"), operations=[{"op": "add_folio"}]); say(r.get("ok") is True, who + ": edit into a new folder", r.get("hint") or r.get("refused"))
+if NT:
+    for who, s in (("built-in", c), ("Python", py)):
+        r, t = s.call("qet_project_info", path="\\\\no-such-server-here\\share\\a.qet"); say("outside the workspace" in str(r) and t < 1, who + ": another computer is not asked", ("%.2fs" % t, r))
 py.p.stdin.close(); py.p.wait(20)
 endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT COUNT(*) AS n FROM n"
 r, t = c.call("qet_query", project="741.qet", sql=endless, timeout=3); say(r.get("timed_out") is True and t < 15, "an endless query is stopped", ("%.1fs" % t, r))

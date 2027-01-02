@@ -115,6 +115,14 @@ jobs:
           EXE=$(find build -maxdepth 3 -iname qelectrotech.exe | head -1)
           PYTHONUTF8=1 python spike/check.py "$EXE" examples
 
+      - name: Folder limits of the Python server
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          cd misc/qet-mcp
+          python --version
+          python -X utf8 -m unittest test_qet_mcp.PathPolicy
+
   macos:
     runs-on: macos-15
     timeout-minutes: 240
